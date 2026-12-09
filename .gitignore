@@ -7,3 +7,10 @@ out
 *.tsbuildinfo
 next-env.d.ts
 .neon
+
+# Local archives, backups and decks never belong in the repo
+*.tgz
+*.tar.gz
+*.pptx
+# This project uses pnpm; an npm lockfile would make Vercel install different versions
+package-lock.json

@@ -4,7 +4,8 @@ import { repo } from "@/server/db/repository";
 import { EVAL_TASKS, listRuns, runEvaluation } from "@/server/evaluation/evaluation";
 
 export const dynamic = "force-dynamic";
-export const maxDuration = 800;
+// Vercel allows up to 300 seconds; run fewer tasks at a time there if a full run needs longer.
+export const maxDuration = 300;
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
 
