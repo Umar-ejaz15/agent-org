@@ -20,6 +20,8 @@ export interface OpenRouterCompletionResult {
 
 export const DEEPSEEK_PREFIX = "deepseek:";
 export const DEFAULT_DEEPSEEK_MODEL = "deepseek:deepseek-flash";
+/** The paid reasoning model, used for the steps where judgement matters: planning, briefs, reviews, fact checks. */
+export const DEEP_DEEPSEEK_MODEL = `deepseek:${process.env.DEEPSEEK_DEEP_MODEL?.trim() || "deepseek-v4-pro"}`;
 export const FREE_ROUTER = "openrouter/free";
 export const VISION_FREE_MODEL = "nvidia/nemotron-3.5-super-vl:free";
 
@@ -187,19 +189,24 @@ async function callDeepSeek(model: string, params: ChatParams): Promise<Attempt>
         model: apiModel,
         // Thinking off keeps each department fast on stage; Pro keeps light reasoning.
         // Work that needs judgement (design) asks the model to reason at length before it answers.
-        ...(params.think
+        // Pro: light reasoning when the step needs thought (about 15 s), none otherwise (a few seconds).
+        // Flash: full reasoning when the step needs thought; Flash is fast enough for it.
+        ...(isPro
+          ? params.think
+            ? { reasoning_effort: "low" }
+            : { thinking: { type: "disabled" } }
+          : params.think
           ? { thinking: { type: "enabled" }, reasoning_effort: "high" }
-          : isPro
-          ? { reasoning_effort: "low" }
           : { thinking: { type: "disabled" } }),
         temperature: params.temperature ?? 0.5,
-        max_tokens: params.think ? (params.maxTokens ?? 1100) + 12000 : isPro ? (params.maxTokens ?? 1100) + 2000 : params.maxTokens ?? 1100,
+        max_tokens: params.think ? (params.maxTokens ?? 1100) + 12000 : params.maxTokens ?? 1100,
         messages: [
           { role: "system", content: params.systemPrompt },
           userMessage(params),
         ],
       }),
-      signal: AbortSignal.timeout(params.think ? 170000 : params.maxTokens && params.maxTokens > 3000 ? 150000 : 60000),
+      // Pro gets less time when thinking, so Flash can still answer within the request limit if Pro is slow.
+      signal: AbortSignal.timeout(params.think && isPro ? 100000 : params.think ? 170000 : params.maxTokens && params.maxTokens > 3000 ? 150000 : 60000),
     }
   );
   if (!response.ok) {
@@ -290,6 +297,8 @@ export async function callOpenRouter(params: {
   images?: string[];
   /** Let the model reason at length before answering. Slower, better for judgement work. */
   think?: boolean;
+  /** Use the paid reasoning model (DeepSeek V4 Pro) for this call, falling back to Flash, then free models. */
+  deep?: boolean;
   sandboxGenerator: () => string;
 }): Promise<OpenRouterCompletionResult> {
   const start = Date.now();
@@ -331,8 +340,14 @@ export async function callOpenRouter(params: {
   if (!freeModels.includes(FREE_ROUTER)) freeModels.push(FREE_ROUTER);
 
   const runDeepSeek = () => (isDeepSeekConfigured() ? callDeepSeek(deepseekModel, req) : null);
+  const runDeep = () => (isDeepSeekConfigured() ? callDeepSeek(DEEP_DEEPSEEK_MODEL, req) : null);
   const runFree = () => (isOpenRouterConfigured() ? callOpenRouterFree(freeModels, req) : null);
-  const order = isDeepSeekModel(primary) ? [runDeepSeek, runFree] : [runFree, runDeepSeek];
+  // Pro cannot read images, so a call that carries pictures stays on Flash.
+  const order = params.deep && !params.images?.length
+    ? [runDeep, runDeepSeek, runFree]
+    : isDeepSeekModel(primary)
+    ? [runDeepSeek, runFree]
+    : [runFree, runDeepSeek];
 
   for (const run of order) {
     const pending = run();

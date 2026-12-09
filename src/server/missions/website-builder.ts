@@ -14,7 +14,7 @@ type Run = (
   maxTokens: number,
   sandbox: () => string,
   temperature?: number,
-  extra?: { think?: boolean; images?: string[] }
+  extra?: { think?: boolean; deep?: boolean; images?: string[] }
 ) => Promise<OpenRouterCompletionResult>;
 
 /** Visual directions. Each is distinct enough that two sites never feel like the same template. */
@@ -120,7 +120,7 @@ export async function buildWebsite(params: {
     2600,
     () => "{}",
     0.7,
-    { think: true }
+    { think: true, deep: true }
   );
   calls.push(planCall);
   const plan = parseJson<SitePlan>(planCall.content) ?? {};

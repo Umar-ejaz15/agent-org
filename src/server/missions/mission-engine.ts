@@ -377,6 +377,7 @@ async function planRequest(params: {
       .join("\n"),
     temperature: 0.1,
     maxTokens: 700,
+    deep: true,
     forceSandbox: params.forceSandbox,
     sandboxGenerator: () => JSON.stringify(fallback),
   });
@@ -656,7 +657,7 @@ export async function runMultiAgentMission(params: {
       maxTokens: number,
       sandbox: () => string,
       temperature = agent.temperature,
-      extra: { think?: boolean; images?: string[] } = {}
+      extra: { think?: boolean; deep?: boolean; images?: string[] } = {}
     ) =>
       callOpenRouter({
         primaryModel: agent.primaryModel,
@@ -668,6 +669,7 @@ export async function runMultiAgentMission(params: {
         forceSandbox,
         images: extra.images ?? (files.images.length ? files.images : undefined),
         think: extra.think,
+        deep: extra.deep,
         sandboxGenerator: sandbox,
       });
 
@@ -699,7 +701,7 @@ export async function runMultiAgentMission(params: {
         1600,
         () => "```json\n" + JSON.stringify(buildFallbackSocialPosts(company, objective, platforms), null, 2) + "\n```",
         agent.temperature,
-        { think: true }
+        { think: true, deep: true }
       );
       const posts = tryParseJsonArray(completion.content) ?? buildFallbackSocialPosts(company, objective, platforms);
       step.outputMarkdown = [
@@ -855,7 +857,7 @@ export async function runMultiAgentMission(params: {
         3000,
         () => JSON.stringify(fallbackHiringPlan(company, objective)),
         0.3,
-        { think: true }
+        { think: true, deep: true }
       );
       let raw = parseJsonObject<Partial<HiringPlan>>(completion.content);
       if (!raw && completion.executionMode === "live_openrouter" && agent.primaryModel !== DEFAULT_DEEPSEEK_MODEL) {
@@ -885,7 +887,7 @@ export async function runMultiAgentMission(params: {
         1600,
         () => generateSandboxDepartmentOutput({ company, agent, objective, department: agent.department, priorSummary: handoffs.join("\n") }),
         agent.temperature,
-        { think: true }
+        { think: true, deep: true }
       );
       step.outputMarkdown = completion.content;
       approvals.push({
@@ -1082,7 +1084,9 @@ async function verifyWork(params: {
       ].filter(Boolean).join("\n"),
       temperature: 0.1,
       maxTokens: 1800,
-      think: true,
+      // Pro without the long thinking pass: careful enough to check facts, fast enough for a live demo.
+      think: false,
+      deep: true,
       forceSandbox: params.forceSandbox,
       sandboxGenerator: () => JSON.stringify({ on_topic: true, issues: [], summary: "Checked against your request and company facts." }),
     });
@@ -1124,7 +1128,7 @@ type RunFn = (
   maxTokens: number,
   sandbox: () => string,
   temperature?: number,
-  extra?: { think?: boolean; images?: string[] }
+  extra?: { think?: boolean; deep?: boolean; images?: string[] }
 ) => Promise<OpenRouterCompletionResult>;
 
 interface DesignBrief {
@@ -1216,7 +1220,7 @@ async function designInStages(params: {
     1600,
     () => JSON.stringify({ reader: company.targetAudience, message: objective.slice(0, 80), facts: [], tone: "warm, clear, specific", headlines: [], avoid: [] }),
     0.6,
-    { think: true }
+    { think: true, deep: true }
   );
   calls.push(briefCall);
   const brief = parseJsonObject<DesignBrief>(briefCall.content) ?? {};
@@ -1248,7 +1252,7 @@ async function designInStages(params: {
     2600,
     () => JSON.stringify({ concepts: [] }),
     0.9,
-    { think: true }
+    { think: true, deep: true }
   );
   calls.push(conceptCall);
   const formats = Object.keys(DESIGN_SIZES) as DesignFormat[];
@@ -1293,7 +1297,8 @@ async function designInStages(params: {
         6000,
         () => "",
         0.7,
-        { think: true, images: [] }
+        // Pro draws as well as Flash with long reasoning, in a fraction of the time.
+        { deep: true, images: [] }
       );
       calls.push(call);
       const svg = cleanSvg(call.content, c.format);
@@ -1326,6 +1331,7 @@ async function designInStages(params: {
         1800,
         () => JSON.stringify({ keep: [1, 2, 3, 4], fixes: [], verdict: "" }),
         0.3,
+        // Flash reads images; Pro does not.
         { think: true, images: drawn.map((d) => d.image) }
       );
       calls.push(reviewCall);
@@ -1346,7 +1352,9 @@ async function designInStages(params: {
   }
 
   // 5. Redraw the kept designs that still have problems.
-  const toFix = drawn.map((d, i) => ({ d, i, changes: fixes.get(i + 1) ?? [] })).filter((x) => x.changes.length && (scores.get(x.i + 1) ?? 0) < 8);
+  // Redraws only when there is time left: the whole request must finish inside the hosting limit (300 s).
+  const timeLeft = Date.now() - started < 170_000;
+  const toFix = timeLeft ? drawn.map((d, i) => ({ d, i, changes: fixes.get(i + 1) ?? [] })).filter((x) => x.changes.length && (scores.get(x.i + 1) ?? 0) < 8) : [];
   show(4, [...understood, "", toFix.length ? `Redrawing ${toFix.length} of the four with the creative director's notes.` : `All four passed the review.`]);
   await Promise.all(
     toFix.map(async ({ d, i, changes }) => {
@@ -1354,7 +1362,7 @@ async function designInStages(params: {
         const call = await run(
           [
             DESIGN_STYLE,
-            `THIS IS YOUR DRAWING (the attached image shows how it renders):\n${d.svg}`,
+            `THIS IS YOUR DRAWING:\n${d.svg}`,
             `THE CREATIVE DIRECTOR ASKS FOR THESE CHANGES:\n${changes.map((c) => `- ${c}`).join("\n")}`,
             `TASK: Make every change, keep everything that already works, and check again that no text leaves the canvas or overlaps.`,
             drawingRules(d.concept.format),
@@ -1362,7 +1370,8 @@ async function designInStages(params: {
           6000,
           () => d.svg,
           0.4,
-          { think: true, images: [d.image] }
+          // The notes are specific, so Pro makes the edit directly from the SVG and the notes.
+          { deep: true, images: [] }
         );
         calls.push(call);
         const svg = cleanSvg(call.content, d.concept.format);
@@ -1455,6 +1464,7 @@ async function answerDirectly(params: {
     userPrompt: [buildCompanyContextBlock(company, memories), TEAM_RULES, documentsBlock(files.documents), UNDERSTAND_RULE, `OWNER: ${objective}`].filter(Boolean).join("\n\n"),
     temperature: 0.4,
     maxTokens: 700,
+    deep: true,
     forceSandbox,
     images: files.images.length ? files.images : undefined,
     sandboxGenerator: () =>
