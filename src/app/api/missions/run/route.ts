@@ -22,7 +22,7 @@ const runMissionSchema = z.object({
   /** Ask one person directly; otherwise the Chief of Staff routes the request. */
   agentId: z.string().max(120).nullish(),
   attachments: z.array(attachmentSchema).max(12).optional(),
-  targetPlatforms: z.array(z.enum(["linkedin", "instagram", "facebook", "whatsapp"])).optional(),
+  targetPlatforms: z.array(z.enum(["linkedin", "instagram", "facebook", "x", "whatsapp"])).optional(),
   forceSandbox: z.boolean().optional(),
 });
 

@@ -71,7 +71,7 @@ export function RunPanel({
   const shown = steps.find((s) => s.id === pinned) ?? lastDone;
   const live = running ? steps.find((s) => s.status === "running") : undefined;
   const initials = (s: MissionStep) =>
-    s.artifactType === "quality_check" ? "QC" : agents.find((a) => a.id === s.agentId)?.avatarInitials ?? splitName(s.agentName).first.slice(0, 2);
+    s.artifactType === "quality_check" ? "QA" : agents.find((a) => a.id === s.agentId)?.avatarInitials ?? splitName(s.agentName).first.slice(0, 2);
   const results = approvals.filter((a) => a.missionId === mission.id);
   const elapsed = running ? Math.max(0, now - startedAt) : mission.totalDurationMs;
 
@@ -238,6 +238,83 @@ export function RunPanel({
               </div>
             </div>
           ))}
+
+      {finished &&
+        results
+          .filter((a) => a.artifact?.kind === "leads")
+          .map((a) => {
+            const pack = a.artifact?.kind === "leads" ? a.artifact.pack : null;
+            if (!pack) return null;
+            return (
+              <div key={`leads-${a.id}`} className="enter border-t border-line px-5 py-5">
+                <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-[14px] font-medium">
+                    Verified Leads ({pack.leads.length} found · {pack.verifiedEmails} emails)
+                  </p>
+                  <div className="flex gap-2">
+                    <a href={`/api/leads/${a.id}/excel`} className="btn btn-primary btn-sm">
+                      Download Excel (.xlsx)
+                    </a>
+                    <Link href={inboxHref(a.id)} className="btn btn-secondary btn-sm">
+                      Inspect all leads
+                    </Link>
+                  </div>
+                </div>
+                {pack.leads.length > 0 && (
+                  <ul className="divide-y divide-line rounded-xl border border-line bg-page text-[13px]">
+                    {pack.leads.slice(0, 4).map((l) => (
+                      <li key={l.id} className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5">
+                        <span className="font-medium text-ink">{l.companyName}</span>
+                        <span className="text-ink-2">{l.email || l.website || l.location}</span>
+                        <span className="tag">{l.fitScore}/100 · {l.priority}</span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            );
+          })}
+
+      {finished &&
+        results
+          .filter((a) => a.artifact?.kind === "hiring")
+          .map((a) => {
+            const plan = a.artifact?.kind === "hiring" ? a.artifact.plan : null;
+            const people = plan?.sourcedCandidates ?? [];
+            if (!plan) return null;
+            return (
+              <div key={`hiring-${a.id}`} className="enter border-t border-line px-5 py-5">
+                <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-[14px] font-medium">
+                    Fetched Candidates for {plan.role} ({people.length} real profiles)
+                  </p>
+                  <div className="flex gap-2">
+                    <a href={`/api/hiring/${a.id}/excel`} className="btn btn-secondary btn-sm">
+                      Excel (.xlsx)
+                    </a>
+                    <Link href={inboxHref(a.id)} className="btn btn-primary btn-sm">
+                      View all candidates
+                    </Link>
+                  </div>
+                </div>
+                {people.length > 0 && (
+                  <ul className="grid gap-2 sm:grid-cols-2">
+                    {people.slice(0, 4).map((c) => (
+                      <li key={c.id} className="flex items-center gap-3 rounded-xl border border-line bg-page px-3.5 py-2.5 text-[13px]">
+                        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-line bg-card font-semibold text-[11px]">
+                          {c.name.slice(0, 2).toUpperCase()}
+                        </span>
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate font-medium text-ink">{c.name}</span>
+                          <span className="block truncate text-[12px] text-ink-3">{c.source} · {c.location} · {c.matchScore}/100</span>
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            );
+          })}
 
       {finished && results.length > 0 && (
         <footer className="enter border-t border-line bg-waiting-wash px-5 py-4">

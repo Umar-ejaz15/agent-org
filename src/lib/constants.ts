@@ -1,91 +1,96 @@
 import {
-  BadgeDollarSign,
-  BarChart3,
-  ClipboardList,
   Code2,
   Compass,
-  Handshake,
-  Headphones,
-  Lightbulb,
   Megaphone,
   PenTool,
   Rocket,
-  Scale,
   ScanSearch,
+  ShieldCheck,
+  Target,
   Users,
+  BadgeDollarSign,
+  BarChart3,
+  ClipboardList,
+  Handshake,
+  Headphones,
+  Lightbulb,
+  Scale,
 } from "lucide-react";
-import type { DeliverableKind, DepartmentId } from "@/types/domain";
+import type { CoreDepartmentId, DeliverableKind, DepartmentId } from "@/types/domain";
 
+/** Active, focused 9-team organization order. */
 export const DEPARTMENT_ORDER: DepartmentId[] = [
   "executive",
   "research",
-  "product",
+  "marketing",
   "design",
   "development",
-  "marketing",
+  "qa",
+  "leads",
   "social_media",
-  "sales",
-  "support",
   "hr",
-  "finance",
-  "legal",
-  "operations",
-  "analytics",
 ];
 
 export const DEPARTMENT_NAME: Record<DepartmentId, string> = {
   executive: "Chief of Staff",
   research: "Research",
-  product: "Product",
+  marketing: "Copywriting",
   design: "Design",
-  development: "Engineering",
-  marketing: "Marketing",
+  development: "Web Engineering",
+  qa: "QA Engineering",
+  leads: "Lead Generation",
   social_media: "Social Media",
+  hr: "HR & Talent Sourcing",
+  // Legacy labels preserved for historical records
+  product: "Product",
   sales: "Sales",
   support: "Customer Support",
-  hr: "People and Hiring",
   finance: "Finance",
   legal: "Legal",
   operations: "Operations",
   analytics: "Analytics",
 };
 
-/** What each team is for, in an owner's words. */
+/** What each team is for, in clear, concrete terms. */
 export const DEPARTMENT_BLURB: Record<DepartmentId, string> = {
-  executive: "Reads your request and sends it only to the teams it needs",
-  research: "Markets, competitors and customer insight",
-  product: "Features, user stories and roadmaps",
-  design: "Posters, social designs and banners",
-  development: "Websites you can preview and publish",
-  marketing: "Campaigns, emails and landing copy",
-  social_media: "Posts for LinkedIn, Instagram, Facebook and WhatsApp",
-  sales: "Outreach, proposals and follow ups",
-  support: "Customer replies, FAQs and help articles",
-  hr: "Where to hire, salary bands, job posts and CV screening",
-  finance: "Budgets, pricing and forecasts",
-  legal: "Contracts, policies and terms",
-  operations: "Processes, SOPs and vendors",
-  analytics: "Numbers from your files and your own activity, explained",
+  executive: "Reads every prompt, builds a structured multi-stage pipeline, and routes work cleanly",
+  research: "Live web research on markets, competitors, audience hooks, and design references",
+  marketing: "Conversion copywriting, website messaging, headlines, and campaign strategy",
+  design: "Studio-grade zero-gradient posters, social graphics, and banners ready to post",
+  development: "Responsive websites with real verified photography and zero gradients",
+  qa: "Automated code QA, zero-gradient & image checks, and strict anti-hallucination audits",
+  leads: "Live B2B & local lead discovery, website contact enrichment, and Excel (.xlsx) export",
+  social_media: "Platform-native posts for LinkedIn, Instagram, Facebook, X, and WhatsApp using your designs",
+  hr: "Live candidate fetching shown directly in the app, CV screening, and hiring scorecards",
+  product: "Feature specs and roadmaps",
+  sales: "Outreach and proposals",
+  support: "Customer replies and FAQs",
+  finance: "Budgets and pricing",
+  legal: "Contracts and policies",
+  operations: "Processes and SOPs",
+  analytics: "Numbers and insight",
 };
 
-/** Teams grouped the way a company is usually drawn. */
-export const DEPARTMENT_GROUPS: Array<{ label: string; departments: DepartmentId[] }> = [
-  { label: "Build", departments: ["product", "design", "development"] },
-  { label: "Grow", departments: ["research", "marketing", "social_media", "sales", "analytics"] },
-  { label: "Run", departments: ["support", "hr", "finance", "legal", "operations"] },
+/** Teams grouped cleanly by how work flows from research -> build -> growth. */
+export const DEPARTMENT_GROUPS: Array<{ label: string; departments: CoreDepartmentId[] }> = [
+  { label: "Research & Strategy", departments: ["research", "marketing"] },
+  { label: "Creative, Build & QA", departments: ["design", "development", "qa"] },
+  { label: "Growth, Leads & Talent", departments: ["leads", "social_media", "hr"] },
 ];
 
 export const DEPARTMENT_ICON: Record<DepartmentId, typeof Compass> = {
   executive: Compass,
   research: ScanSearch,
-  product: Lightbulb,
+  marketing: Rocket,
   design: PenTool,
   development: Code2,
-  marketing: Rocket,
+  qa: ShieldCheck,
+  leads: Target,
   social_media: Megaphone,
+  hr: Users,
+  product: Lightbulb,
   sales: Handshake,
   support: Headphones,
-  hr: Users,
   finance: BadgeDollarSign,
   legal: Scale,
   operations: ClipboardList,
@@ -96,25 +101,34 @@ export const PLATFORM_NAME: Record<string, string> = {
   linkedin: "LinkedIn",
   instagram: "Instagram",
   facebook: "Facebook",
+  x: "X (Twitter)",
   whatsapp: "WhatsApp",
   webhook: "Unified Bridge",
+  serper: "Google Search & Images (Serper)",
+  apollo: "Apollo.io B2B Leads",
+  pexels: "Pexels & Unsplash Photos",
+  github_token: "GitHub Talent API",
   github: "Engineering spec",
   internal: "Document",
   website: "Website",
   design: "Design",
-  hiring: "Hiring plan",
+  hiring: "HR Candidates",
+  leads: "Leads & Excel",
 };
 
 export const DELIVERABLE_NAME: Record<DeliverableKind, string> = {
-  post: "Posts",
   website: "Websites",
   design: "Designs",
-  hiring: "Hiring",
+  leads: "Leads & Excel",
+  hiring: "HR Candidates",
+  post: "Social Posts",
   document: "Documents",
 };
 
 export function deliverableOf(platform: string): DeliverableKind {
-  if (platform === "website" || platform === "design" || platform === "hiring") return platform;
+  if (platform === "website" || platform === "design" || platform === "hiring" || platform === "leads") {
+    return platform;
+  }
   if (platform === "internal" || platform === "github") return "document";
   return "post";
 }

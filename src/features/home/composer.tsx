@@ -51,11 +51,11 @@ export function Composer({
   const people = DEPARTMENT_ORDER.flatMap((d) => agents.filter((a) => a.department === d && a.status === "active"));
 
   const starters = [
-    { label: "Build a website", text: `Build a landing page website for ${company.products[0] || company.name}` },
-    { label: "Design a poster", text: `Design a poster announcing ${company.products[0] || "our new offer"}` },
-    { label: "Plan a hire", text: "I need to hire a full stack developer. Compare Lahore, Karachi and Islamabad" },
-    { label: "Launch posts", text: `Announce ${company.products[0] || "our launch"} on LinkedIn, Instagram, Facebook and WhatsApp` },
-    { label: "Draft a contract", text: "Draft a simple freelance services agreement for our clients" },
+    { label: "Build a website", text: `Build a studio website for ${company.products[0] || company.name} with real photography and clean layout` },
+    { label: "Design a poster", text: `Design 4 flat editorial posters announcing ${company.products[0] || "our new launch"}` },
+    { label: "Generate leads (.xlsx)", text: `Generate verified B2B leads in ${company.industry} with emails, websites, and an Excel file` },
+    { label: "Fetch HR candidates", text: "Find React and Next.js developers in Lahore, Karachi and Islamabad and show their profiles" },
+    { label: "Launch social posts", text: `Announce ${company.products[0] || "our launch"} on LinkedIn, Instagram, Facebook, and X` },
   ];
 
   async function upload(list: FileList | null) {

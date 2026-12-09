@@ -3,8 +3,8 @@ import { renderCard } from "@/server/media/card-image";
 import type { ApprovalItem, Company } from "@/types/domain";
 
 /**
- * Cloudinary hosts the rendered design cards, so a signed post can carry its real image
- * (Instagram requires a public image URL). Keys live in .env and never reach the browser.
+ * Cloudinary hosts rendered design PNGs and social cards so live social connectors
+ * (Instagram, Facebook, LinkedIn, X) receive a reliable public HTTPS image URL.
  */
 export function isCloudinaryConfigured() {
   return Boolean(
@@ -23,17 +23,29 @@ function configure() {
   });
 }
 
-/** Renders the card and uploads it. Returns the public HTTPS URL. */
-export async function uploadCardImage(approval: ApprovalItem, company: Company): Promise<string> {
+/** Uploads any rendered PNG buffer (such as a finished Design option) to Cloudinary. */
+export async function uploadPngBuffer(
+  png: Buffer,
+  companySlug: string,
+  publicId: string
+): Promise<string> {
   configure();
-  const png = Buffer.from(await renderCard(approval, company).arrayBuffer());
-  const result = await cloudinary.uploader.upload(`data:image/png;base64,${png.toString("base64")}`, {
-    folder: `agentorg/${company.slug}`,
-    public_id: approval.id,
-    overwrite: true,
-    resource_type: "image",
-  });
+  const result = await cloudinary.uploader.upload(
+    `data:image/png;base64,${png.toString("base64")}`,
+    {
+      folder: `agentorg/${companySlug}`,
+      public_id: publicId,
+      overwrite: true,
+      resource_type: "image",
+    }
+  );
   return result.secure_url;
+}
+
+/** Renders the editorial social card and uploads it. Returns the public HTTPS URL. */
+export async function uploadCardImage(approval: ApprovalItem, company: Company): Promise<string> {
+  const png = Buffer.from(await renderCard(approval, company).arrayBuffer());
+  return uploadPngBuffer(png, company.slug, approval.id);
 }
 
 export async function cloudinaryPing() {

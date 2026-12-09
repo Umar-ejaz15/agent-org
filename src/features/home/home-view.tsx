@@ -20,8 +20,8 @@ function ago(iso: string) {
   return new Date(iso).toLocaleDateString(undefined, { day: "numeric", month: "short" });
 }
 
-const ONE: Record<DeliverableKind, string> = { post: "post", website: "website", design: "design set", hiring: "hiring plan", document: "document" };
-const MANY: Record<DeliverableKind, string> = { post: "posts", website: "websites", design: "design sets", hiring: "hiring plans", document: "documents" };
+const ONE: Record<DeliverableKind, string> = { post: "post", website: "website", design: "design set", hiring: "candidate list", leads: "lead sheet", document: "document" };
+const MANY: Record<DeliverableKind, string> = { post: "posts", website: "websites", design: "design sets", hiring: "candidate lists", leads: "lead sheets", document: "documents" };
 
 function greeting() {
   const h = new Date().getHours();
@@ -238,7 +238,7 @@ export function HomeView({
                   aria-current={active ? "page" : undefined}
                   className={cx("flex items-center gap-3 px-5 py-4 transition-colors", active ? "bg-co-wash" : "hover:bg-page")}
                 >
-                  <span className="h-8 w-8 shrink-0 rounded-lg" style={{ background: `linear-gradient(135deg, ${c.brandColor}, ${c.accentColor})` }} />
+                  <span className="h-8 w-8 shrink-0 rounded-lg border border-line" style={{ background: c.brandColor }} />
                   <span className="min-w-0 flex-1">
                     <span className="block truncate font-medium">{c.name}</span>
                     <span className="block truncate text-[13px] text-ink-3">{c.industry}</span>

@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { Check, Copy, Download, Trash2, ExternalLink, ImageIcon, Loader2, Pencil, RefreshCw, Signature, X } from "lucide-react";
 import { PlatformPreview } from "@/features/inbox/platform-preview";
-import { DesignPreview, HiringPreview, WebsitePreview } from "@/features/inbox/deliverable-preview";
+import { DesignPreview, HiringPreview, LeadsPreview, WebsitePreview } from "@/features/inbox/deliverable-preview";
 import { Initials } from "@/components/ui/initials";
 import { BrandIcon } from "@/components/ui/brand-icon";
 import { ConfirmButton } from "@/components/ui/confirm-button";
@@ -19,10 +19,11 @@ type Filter = "pending" | "published" | "all";
 
 const QUICK_NOTES: Record<DeliverableKind, string[]> = {
   post: ["Punchier first line", "Half as long", "Clear call to action"],
-  website: ["Darker, more premium look", "Add a pricing section", "Shorter hero text"],
-  design: ["Bolder headline", "Use more white space", "Try a dark background"],
-  hiring: ["Add remote candidates", "Lower the salary band", "Add a coding task"],
-  document: ["Make it shorter", "More formal", "Add a summary at the top"],
+  website: ["Sharper editorial typography", "Add a pricing section", "Shorter hero copy"],
+  design: ["Bolder headline", "Use more white space", "Try a dark solid background"],
+  hiring: ["Tighten the scorecard", "Add a practical task", "Focus on senior profiles"],
+  leads: ["Refine outreach playbook", "Focus on Hot leads", "Shorter cold email"],
+  document: ["Make it shorter", "More direct", "Add an executive summary"],
 };
 
 const isOpen = (a: ApprovalItem) => a.status === "pending" || a.status === "revision_requested";
@@ -31,7 +32,8 @@ const PRIMARY_LABEL: Record<DeliverableKind, [string, string]> = {
   post: ["Sign and publish", "Publishing"],
   website: ["Publish to Vercel", "Publishing"],
   design: ["Approve design", "Approving"],
-  hiring: ["Approve plan", "Approving"],
+  hiring: ["Approve candidates", "Approving"],
+  leads: ["Approve lead list", "Approving"],
   document: ["Approve", "Approving"],
 };
 
@@ -114,8 +116,8 @@ export function InboxView({
   const selectedKind: DeliverableKind = selected ? deliverableOf(selected.platform) : "post";
   const social = selectedKind === "post";
   const editable = selectedKind === "post" || selectedKind === "document";
-  // Websites, designs and hiring plans need the width; their actions sit above the preview instead of beside it.
-  const rich = selectedKind === "website" || selectedKind === "design" || selectedKind === "hiring";
+  // Websites, designs, hiring directories and lead tables need full width; their actions sit above the preview.
+  const rich = selectedKind === "website" || selectedKind === "design" || selectedKind === "hiring" || selectedKind === "leads";
   const blocked = selectedKind === "website" && !vercelReady;
   const initialsOf = (name: string) => agents.find((a) => a.name === name)?.avatarInitials ?? splitName(name).first.slice(0, 2);
 
@@ -330,9 +332,19 @@ export function InboxView({
               {selectedKind === "website" ? (
                 <WebsitePreview item={selected} />
               ) : selectedKind === "design" ? (
-                <DesignPreview item={selected} />
+                <DesignPreview
+                  item={selected}
+                  onRefresh={onRefresh}
+                  onSelectApproval={(id) => {
+                    setFilter("all");
+                    setKind("all");
+                    select(id);
+                  }}
+                />
               ) : selectedKind === "hiring" ? (
                 <HiringPreview item={selected} />
+              ) : selectedKind === "leads" ? (
+                <LeadsPreview item={selected} />
               ) : (
                 <PlatformPreview item={selected} company={company} connector={connector} />
               )}

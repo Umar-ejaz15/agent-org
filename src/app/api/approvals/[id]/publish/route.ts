@@ -16,6 +16,9 @@ export async function POST(
     if (!approval) {
       return NextResponse.json({ error: "Approval item not found" }, { status: 404 });
     }
+    if (approval.status === "rejected") {
+      return NextResponse.json({ error: "Rejected items cannot be published. Ask for changes or restore first." }, { status: 409 });
+    }
 
     // A website goes live on Vercel.
     if (approval.platform === "website") {
@@ -54,8 +57,8 @@ export async function POST(
       });
     }
 
-    // Designs, hiring plans and documents are approved and kept; there is nothing to post.
-    if (["design", "hiring", "internal", "github"].includes(approval.platform)) {
+    // Designs, hiring candidate lists, lead sheets and documents are approved and kept.
+    if (["design", "hiring", "leads", "internal", "github"].includes(approval.platform)) {
       const updated = await repo.updateApproval(approval.id, { status: "approved", publishResponse: "Approved by the owner." });
       return NextResponse.json({
         approval: updated,

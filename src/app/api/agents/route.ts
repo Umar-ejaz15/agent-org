@@ -8,7 +8,7 @@ const createAgentSchema = z.object({
   companyId: z.string().min(1),
   name: z.string().min(2).max(80),
   roleTitle: z.string().min(2).max(100),
-  department: z.enum(["executive", "research", "design", "development", "social_media", "hr"]),
+  department: z.enum(["executive", "research", "marketing", "design", "development", "qa", "leads", "social_media", "hr"]),
   reportsToId: z.string().nullable().optional(),
   avatarInitials: z.string().min(1).max(3).optional(),
   description: z.string().min(4).max(300),

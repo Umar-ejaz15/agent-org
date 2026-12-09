@@ -1,4 +1,5 @@
 import crypto from "node:crypto";
+import { assertSafePublicHttpUrl } from "@/server/security/url-guard";
 import type { ApprovalItem, ApprovalPlatform, Connector, ConnectorPlatform } from "@/types/domain";
 
 export interface ConnectorPublishResult {
@@ -18,29 +19,20 @@ export interface ConnectorTestResult {
 
 export function getConfiguredEnvConnectors(): ConnectorPlatform[] {
   const configured: ConnectorPlatform[] = [];
-  if (process.env.LINKEDIN_ACCESS_TOKEN && process.env.LINKEDIN_AUTHOR_URN) {
-    configured.push("linkedin");
-  }
-  if (process.env.META_PAGE_ACCESS_TOKEN && process.env.META_FACEBOOK_PAGE_ID) {
-    configured.push("facebook");
-  }
-  if (process.env.META_PAGE_ACCESS_TOKEN && process.env.META_INSTAGRAM_ACCOUNT_ID) {
-    configured.push("instagram");
-  }
-  if (process.env.WHATSAPP_ACCESS_TOKEN && process.env.WHATSAPP_PHONE_NUMBER_ID) {
-    configured.push("whatsapp");
-  }
-  if (process.env.UNIFIED_WEBHOOK_URL) {
-    configured.push("webhook");
-  }
+  if (process.env.LINKEDIN_ACCESS_TOKEN && process.env.LINKEDIN_AUTHOR_URN) configured.push("linkedin");
+  if (process.env.META_PAGE_ACCESS_TOKEN && process.env.META_FACEBOOK_PAGE_ID) configured.push("facebook");
+  if (process.env.META_PAGE_ACCESS_TOKEN && process.env.META_INSTAGRAM_ACCOUNT_ID) configured.push("instagram");
+  if (process.env.X_ACCESS_TOKEN) configured.push("x");
+  if (process.env.WHATSAPP_ACCESS_TOKEN && process.env.WHATSAPP_PHONE_NUMBER_ID) configured.push("whatsapp");
+  if (process.env.UNIFIED_WEBHOOK_URL) configured.push("webhook");
+  if (process.env.SERPER_API_KEY) configured.push("serper");
+  if (process.env.APOLLO_API_KEY) configured.push("apollo");
+  if (process.env.PEXELS_API_KEY || process.env.UNSPLASH_ACCESS_KEY) configured.push("pexels");
+  if (process.env.GITHUB_TOKEN) configured.push("github_token");
   return configured;
 }
 
-function resolveCred(
-  connector: Connector | null,
-  configKey: string,
-  envKey: string
-): string {
+function resolveCred(connector: Connector | null, configKey: string, envKey: string): string {
   const fromDb = connector?.config?.[configKey]?.trim();
   if (fromDb && !fromDb.includes("••••")) return fromDb;
   return process.env[envKey]?.trim() || "";
@@ -51,16 +43,91 @@ function formatFullCopy(approval: ApprovalItem): string {
   return `${approval.content.trim()}${tags}`;
 }
 
-export async function testConnectorConnection(
-  connector: Connector
-): Promise<ConnectorTestResult> {
+export async function testConnectorConnection(connector: Connector): Promise<ConnectorTestResult> {
   const platform = connector.platform;
+
+  // Data / Sourcing connectors always test live against their API if a key is provided
+  if (platform === "serper") {
+    const key = resolveCred(connector, "apiKey", "SERPER_API_KEY");
+    if (!key) return { ok: false, mode: "live", message: "Add your Serper.dev API key to enable live Google Search, HR LinkedIn dorking, Lead discovery, and Google Images." };
+    try {
+      const res = await fetch("https://google.serper.dev/search", {
+        method: "POST",
+        headers: { "X-API-KEY": key, "Content-Type": "application/json" },
+        body: JSON.stringify({ q: "AgentOrg test", num: 1 }),
+        signal: AbortSignal.timeout(8000),
+      });
+      if (!res.ok) return { ok: false, mode: "live", message: `Serper API returned HTTP ${res.status}. Verify your X-API-KEY.` };
+      return { ok: true, mode: "live", message: "Connected live to Serper.dev (Google Search + Google Images active)." };
+    } catch (e) {
+      return { ok: false, mode: "live", message: e instanceof Error ? e.message : "Serper test failed." };
+    }
+  }
+
+  if (platform === "apollo") {
+    const key = resolveCred(connector, "apiKey", "APOLLO_API_KEY");
+    if (!key) return { ok: false, mode: "live", message: "Add your Apollo.io API key to enrich B2B leads automatically." };
+    try {
+      const res = await fetch("https://api.apollo.io/v1/auth/health", {
+        headers: { "X-Api-Key": key },
+        signal: AbortSignal.timeout(8000),
+      });
+      if (!res.ok) return { ok: false, mode: "live", message: `Apollo API returned HTTP ${res.status}. Verify your API key.` };
+      return { ok: true, mode: "live", message: "Connected live to Apollo.io Lead Intelligence." };
+    } catch (e) {
+      return { ok: false, mode: "live", message: e instanceof Error ? e.message : "Apollo test failed." };
+    }
+  }
+
+  if (platform === "pexels") {
+    const pexelsKey = resolveCred(connector, "apiKey", "PEXELS_API_KEY");
+    const unsplashKey = resolveCred(connector, "unsplashKey", "UNSPLASH_ACCESS_KEY");
+    if (!pexelsKey && !unsplashKey) {
+      return { ok: true, mode: "sandbox", message: "Zero-key Openverse CC photography is active by default. Add a Pexels or Unsplash key for premium editorial photography." };
+    }
+    try {
+      if (pexelsKey) {
+        const res = await fetch("https://api.pexels.com/v1/search?query=architecture&per_page=1", {
+          headers: { Authorization: pexelsKey },
+          signal: AbortSignal.timeout(8000),
+        });
+        if (!res.ok) return { ok: false, mode: "live", message: `Pexels API returned HTTP ${res.status}. Check your API key.` };
+        return { ok: true, mode: "live", message: "Connected live to Pexels Photography API." };
+      }
+      const res = await fetch("https://api.unsplash.com/search/photos?query=architecture&per_page=1", {
+        headers: { Authorization: `Client-ID ${unsplashKey}` },
+        signal: AbortSignal.timeout(8000),
+      });
+      if (!res.ok) return { ok: false, mode: "live", message: `Unsplash API returned HTTP ${res.status}. Check your Access Key.` };
+      return { ok: true, mode: "live", message: "Connected live to Unsplash Photography API." };
+    } catch (e) {
+      return { ok: false, mode: "live", message: e instanceof Error ? e.message : "Photography connector test failed." };
+    }
+  }
+
+  if (platform === "github_token") {
+    const token = resolveCred(connector, "accessToken", "GITHUB_TOKEN");
+    if (!token) {
+      return { ok: true, mode: "sandbox", message: "Public GitHub sourcing works out of the box (60 req/hr). Add a Personal Access Token to raise it to 5,000 req/hr." };
+    }
+    try {
+      const res = await fetch("https://api.github.com/user", {
+        headers: { Authorization: `Bearer ${token}`, "User-Agent": "AgentOrgApp/2.0" },
+        signal: AbortSignal.timeout(8000),
+      });
+      if (!res.ok) return { ok: false, mode: "live", message: `GitHub API returned HTTP ${res.status}. Check token permissions.` };
+      const data = (await res.json()) as { login?: string };
+      return { ok: true, mode: "live", message: `Connected live to GitHub as @${data.login || "authorized"} (5,000 req/hr).`, accountLabel: data.login ? `@${data.login}` : undefined };
+    } catch (e) {
+      return { ok: false, mode: "live", message: e instanceof Error ? e.message : "GitHub test failed." };
+    }
+  }
 
   if (connector.mode === "sandbox") {
     return {
       ok: true,
       mode: "sandbox",
-      message: `${connector.displayName} is active in Stage Sandbox Mode. Switch to Live Mode and add your API token whenever you are ready to post to your real account.`,
+      message: `${connector.displayName} is active in Sandbox Mode. Switch to Live Mode and paste your API credentials whenever you are ready to post to your real account.`,
       accountLabel: connector.accountHandle,
     };
   }
@@ -68,139 +135,132 @@ export async function testConnectorConnection(
   try {
     if (platform === "linkedin") {
       const token = resolveCred(connector, "accessToken", "LINKEDIN_ACCESS_TOKEN");
-      if (!token) {
-        return { ok: false, mode: "live", message: "Missing LinkedIn Access Token." };
-      }
+      if (!token) return { ok: false, mode: "live", message: "Missing LinkedIn Access Token." };
       const res = await fetch("https://api.linkedin.com/v2/userinfo", {
         headers: { Authorization: `Bearer ${token}` },
       });
       if (!res.ok) {
-        return {
-          ok: false,
-          mode: "live",
-          message: `LinkedIn API returned HTTP ${res.status}. Verify OAuth token & openid/w_member_social scopes.`,
-        };
+        return { ok: false, mode: "live", message: `LinkedIn API returned HTTP ${res.status}. Verify OAuth token & openid/w_member_social scopes.` };
       }
-      const data = (await res.json()) as { name?: string; sub?: string };
-      return {
-        ok: true,
-        mode: "live",
-        message: `Connected live to LinkedIn as ${data.name || "Authorized Account"}.`,
-        accountLabel: data.name || connector.accountHandle,
-      };
+      const data = (await res.json()) as { name?: string };
+      return { ok: true, mode: "live", message: `Connected live to LinkedIn as ${data.name || "Authorized Account"}.`, accountLabel: data.name || connector.accountHandle };
+    }
+
+    if (platform === "x") {
+      const token = resolveCred(connector, "accessToken", "X_ACCESS_TOKEN");
+      if (!token) return { ok: false, mode: "live", message: "Missing X (Twitter) OAuth 2.0 User Access Token." };
+      const res = await fetch("https://api.twitter.com/2/users/me", {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (!res.ok) return { ok: false, mode: "live", message: `X API returned HTTP ${res.status}. Verify OAuth 2.0 user token with tweet.write and users.read scopes.` };
+      const data = (await res.json()) as { data?: { username?: string } };
+      return { ok: true, mode: "live", message: `Connected live to X as @${data.data?.username || "account"}.`, accountLabel: data.data?.username ? `@${data.data.username}` : undefined };
     }
 
     if (platform === "facebook") {
       const token = resolveCred(connector, "accessToken", "META_PAGE_ACCESS_TOKEN");
       const pageId = resolveCred(connector, "pageId", "META_FACEBOOK_PAGE_ID");
-      if (!token || !pageId) {
-        return { ok: false, mode: "live", message: "Missing Meta Page Access Token or Facebook Page ID." };
-      }
-      const res = await fetch(
-        `https://graph.facebook.com/v21.0/${encodeURIComponent(pageId)}?fields=id,name&access_token=${encodeURIComponent(token)}`
-      );
-      if (!res.ok) {
-        return { ok: false, mode: "live", message: `Meta Graph API returned HTTP ${res.status}. Check Page Token.` };
-      }
+      if (!token || !pageId) return { ok: false, mode: "live", message: "Missing Meta Page Access Token or Facebook Page ID." };
+      const res = await fetch(`https://graph.facebook.com/v21.0/${encodeURIComponent(pageId)}?fields=id,name&access_token=${encodeURIComponent(token)}`);
+      if (!res.ok) return { ok: false, mode: "live", message: `Meta Graph API returned HTTP ${res.status}. Check Page Token.` };
       const data = (await res.json()) as { name?: string };
-      return {
-        ok: true,
-        mode: "live",
-        message: `Connected live to Facebook Page "${data.name || pageId}".`,
-        accountLabel: data.name || pageId,
-      };
+      return { ok: true, mode: "live", message: `Connected live to Facebook Page "${data.name || pageId}".`, accountLabel: data.name || pageId };
     }
 
     if (platform === "instagram") {
       const token = resolveCred(connector, "accessToken", "META_PAGE_ACCESS_TOKEN");
       const igId = resolveCred(connector, "igUserId", "META_INSTAGRAM_ACCOUNT_ID");
-      if (!token || !igId) {
-        return {
-          ok: false,
-          mode: "live",
-          message: "Missing Meta Access Token or Instagram Business Account ID.",
-        };
-      }
-      const res = await fetch(
-        `https://graph.facebook.com/v21.0/${encodeURIComponent(igId)}?fields=id,username&access_token=${encodeURIComponent(token)}`
-      );
-      if (!res.ok) {
-        return { ok: false, mode: "live", message: `Instagram Graph API returned HTTP ${res.status}.` };
-      }
+      if (!token || !igId) return { ok: false, mode: "live", message: "Missing Meta Access Token or Instagram Business Account ID." };
+      const res = await fetch(`https://graph.facebook.com/v21.0/${encodeURIComponent(igId)}?fields=id,username&access_token=${encodeURIComponent(token)}`);
+      if (!res.ok) return { ok: false, mode: "live", message: `Instagram Graph API returned HTTP ${res.status}.` };
       const data = (await res.json()) as { username?: string };
-      return {
-        ok: true,
-        mode: "live",
-        message: `Connected live to Instagram @${data.username || igId}.`,
-        accountLabel: data.username ? `@${data.username}` : igId,
-      };
+      return { ok: true, mode: "live", message: `Connected live to Instagram @${data.username || igId}.`, accountLabel: data.username ? `@${data.username}` : igId };
     }
 
     if (platform === "whatsapp") {
       const token = resolveCred(connector, "accessToken", "WHATSAPP_ACCESS_TOKEN");
       const phoneId = resolveCred(connector, "phoneNumberId", "WHATSAPP_PHONE_NUMBER_ID");
-      if (!token || !phoneId) {
-        return {
-          ok: false,
-          mode: "live",
-          message: "Missing WhatsApp Cloud Access Token or Phone Number ID.",
-        };
-      }
-      const res = await fetch(
-        `https://graph.facebook.com/v21.0/${encodeURIComponent(phoneId)}?access_token=${encodeURIComponent(token)}`
-      );
-      if (!res.ok) {
-        return { ok: false, mode: "live", message: `WhatsApp Cloud API returned HTTP ${res.status}.` };
-      }
-      return {
-        ok: true,
-        mode: "live",
-        message: `WhatsApp Business Cloud phone ID ${phoneId} verified live.`,
-      };
+      if (!token || !phoneId) return { ok: false, mode: "live", message: "Missing WhatsApp Cloud Access Token or Phone Number ID." };
+      const res = await fetch(`https://graph.facebook.com/v21.0/${encodeURIComponent(phoneId)}?access_token=${encodeURIComponent(token)}`);
+      if (!res.ok) return { ok: false, mode: "live", message: `WhatsApp Cloud API returned HTTP ${res.status}.` };
+      return { ok: true, mode: "live", message: `WhatsApp Business Cloud phone ID ${phoneId} verified live.` };
     }
 
     if (platform === "webhook") {
       const url = resolveCred(connector, "webhookUrl", "UNIFIED_WEBHOOK_URL");
-      if (!url) {
-        return { ok: false, mode: "live", message: "Missing Unified Webhook URL." };
-      }
-      return {
-        ok: true,
-        mode: "live",
-        message: `Webhook endpoint configured: ${url}`,
-      };
+      if (!url) return { ok: false, mode: "live", message: "Missing Unified Webhook URL." };
+      assertSafePublicHttpUrl(url, "Webhook URL");
+      return { ok: true, mode: "live", message: `Webhook endpoint configured: ${url}` };
     }
 
     return { ok: true, mode: "sandbox", message: "Connector ready." };
   } catch (err) {
-    return {
-      ok: false,
-      mode: "live",
-      message: err instanceof Error ? err.message : "Network error testing connector.",
+    return { ok: false, mode: "live", message: err instanceof Error ? err.message : "Network error testing connector." };
+  }
+}
+
+/** Uploads a PNG image buffer to LinkedIn Assets API and returns the asset URN. */
+async function uploadLinkedInImage(token: string, authorUrn: string, pngBuffer: Buffer): Promise<string | null> {
+  try {
+    const reg = await fetch("https://api.linkedin.com/v2/assets?action=registerUpload", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${token}`,
+        "Content-Type": "application/json",
+        "X-Restli-Protocol-Version": "2.0.0",
+      },
+      body: JSON.stringify({
+        registerUploadRequest: {
+          recipes: ["urn:li:digitalmediaRecipe:feedshare-image"],
+          owner: authorUrn,
+          serviceRelationships: [{ relationshipType: "OWNER", identifier: "urn:li:userGeneratedContent" }],
+        },
+      }),
+    });
+    if (!reg.ok) return null;
+    const regJson = (await reg.json()) as {
+      value?: {
+        asset?: string;
+        uploadMechanism?: {
+          "com.linkedin.digitalmedia.uploading.MediaUploadHttpRequest"?: { uploadUrl?: string };
+        };
+      };
     };
+    const uploadUrl = regJson.value?.uploadMechanism?.["com.linkedin.digitalmedia.uploading.MediaUploadHttpRequest"]?.uploadUrl;
+    const assetUrn = regJson.value?.asset;
+    if (!uploadUrl || !assetUrn) return null;
+
+    const put = await fetch(uploadUrl, {
+      method: "PUT",
+      headers: {
+        Authorization: `Bearer ${token}`,
+        "Content-Type": "image/png",
+      },
+      body: new Uint8Array(pngBuffer),
+    });
+    return put.ok ? assetUrn : null;
+  } catch {
+    return null;
   }
 }
 
 export async function publishViaConnector(params: {
   approval: ApprovalItem;
   connector: Connector | null;
+  imageBuffer?: Buffer | null;
 }): Promise<ConnectorPublishResult> {
-  const { approval, connector } = params;
+  const { approval, connector, imageBuffer } = params;
   const platform: ApprovalPlatform = approval.platform;
   const fullText = formatFullCopy(approval);
   const simId = `sim_${platform}_${crypto.randomBytes(4).toString("hex")}`;
 
-  // Internal or GitHub deliverables default to clean approval record
   if (platform === "internal" || platform === "github") {
     return {
       success: true,
       mode: "sandbox",
       externalId: simId,
       externalUrl: null,
-      message:
-        platform === "github"
-          ? `Engineering spec approved & logged (${simId}). Connect a Webhook/GitHub token to auto-open issues.`
-          : `Internal deliverable approved and archived to Company Brain (${simId}).`,
+      message: `Deliverable approved and archived (${simId}).`,
     };
   }
 
@@ -211,6 +271,7 @@ export async function publishViaConnector(params: {
       linkedin: `https://www.linkedin.com/feed/update/urn:li:share:${simId}`,
       instagram: `https://www.instagram.com/p/${simId}/`,
       facebook: `https://www.facebook.com/permalink.php?story_fbid=${simId}`,
+      x: `https://x.com/i/web/status/${simId}`,
       whatsapp: `whatsapp://message/${simId}`,
       webhook: `https://webhook.agentorg.local/${simId}`,
     };
@@ -219,7 +280,7 @@ export async function publishViaConnector(params: {
       mode: "sandbox",
       externalId: simId,
       externalUrl: mockUrls[platform] || null,
-      message: `Published in Sandbox Mode to ${connector?.displayName || platform} (${connector?.accountHandle || "Demo Account"}). Add your API key in Channels to post to the real account.`,
+      message: `Published in Sandbox Mode to ${connector?.displayName || platform}${imageBuffer ? " with your Design image attached" : ""}. Switch to Live Mode in Company -> Channels to post to your real account.`,
     };
   }
 
@@ -231,6 +292,26 @@ export async function publishViaConnector(params: {
         throw new Error("LinkedIn Live Mode requires Access Token and Author URN (urn:li:person:... or urn:li:organization:...).");
       }
 
+      // Attach actual Design PNG image if available!
+      const assetUrn = imageBuffer ? await uploadLinkedInImage(token, authorUrn, imageBuffer) : null;
+
+      const shareContent = assetUrn
+        ? {
+            shareCommentary: { text: fullText },
+            shareMediaCategory: "IMAGE",
+            media: [
+              {
+                status: "READY",
+                media: assetUrn,
+                title: { text: approval.title.slice(0, 180) },
+              },
+            ],
+          }
+        : {
+            shareCommentary: { text: fullText },
+            shareMediaCategory: "NONE",
+          };
+
       const res = await fetch("https://api.linkedin.com/v2/ugcPosts", {
         method: "POST",
         headers: {
@@ -241,12 +322,7 @@ export async function publishViaConnector(params: {
         body: JSON.stringify({
           author: authorUrn,
           lifecycleState: "PUBLISHED",
-          specificContent: {
-            "com.linkedin.ugc.ShareContent": {
-              shareCommentary: { text: fullText },
-              shareMediaCategory: "NONE",
-            },
-          },
+          specificContent: { "com.linkedin.ugc.ShareContent": shareContent },
           visibility: { "com.linkedin.ugc.MemberNetworkVisibility": "PUBLIC" },
         }),
       });
@@ -262,18 +338,44 @@ export async function publishViaConnector(params: {
         mode: "live",
         externalId: postId,
         externalUrl: `https://www.linkedin.com/feed/update/${encodeURIComponent(postId)}`,
-        message: "Published LIVE to LinkedIn via official UGC Posts API.",
+        message: assetUrn
+          ? "Published LIVE to LinkedIn with your Design image attached."
+          : "Published LIVE to LinkedIn via UGC Posts API.",
+      };
+    }
+
+    if (platform === "x") {
+      const token = resolveCred(connector, "accessToken", "X_ACCESS_TOKEN");
+      if (!token) throw new Error("X Live Mode requires an OAuth 2.0 User Access Token with tweet.write scope.");
+      const tweetText = fullText.slice(0, 280);
+      const res = await fetch("https://api.twitter.com/2/tweets", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ text: tweetText }),
+      });
+      if (!res.ok) {
+        const text = await res.text();
+        throw new Error(`X API ${res.status}: ${text.slice(0, 220)}`);
+      }
+      const data = (await res.json()) as { data?: { id?: string } };
+      const tweetId = data.data?.id || simId;
+      return {
+        success: true,
+        mode: "live",
+        externalId: tweetId,
+        externalUrl: `https://x.com/i/web/status/${tweetId}`,
+        message: "Published LIVE to X (Twitter) via v2 API.",
       };
     }
 
     if (platform === "facebook") {
       const token = resolveCred(connector, "accessToken", "META_PAGE_ACCESS_TOKEN");
       const pageId = resolveCred(connector, "pageId", "META_FACEBOOK_PAGE_ID");
-      if (!token || !pageId) {
-        throw new Error("Facebook Live Mode requires Meta Page Access Token and Page ID.");
-      }
+      if (!token || !pageId) throw new Error("Facebook Live Mode requires Meta Page Access Token and Page ID.");
 
-      // With a hosted card image, post it as a photo with the text as its caption.
       const cardUrl = approval.visualCardData?.imageUrl;
       const res = await fetch(
         `https://graph.facebook.com/v21.0/${encodeURIComponent(pageId)}/${cardUrl ? "photos" : "feed"}`,
@@ -287,7 +389,6 @@ export async function publishViaConnector(params: {
           ),
         }
       );
-
       if (!res.ok) {
         const text = await res.text();
         throw new Error(`Facebook Graph API ${res.status}: ${text.slice(0, 220)}`);
@@ -298,53 +399,35 @@ export async function publishViaConnector(params: {
         mode: "live",
         externalId: data.post_id || data.id || simId,
         externalUrl: data.post_id || data.id ? `https://www.facebook.com/${data.post_id || data.id}` : null,
-        message: "Published LIVE to Facebook Page via Meta Graph API v21.0.",
+        message: cardUrl ? "Published LIVE to Facebook Page with Design image." : "Published LIVE to Facebook Page.",
       };
     }
 
     if (platform === "instagram") {
       const token = resolveCred(connector, "accessToken", "META_PAGE_ACCESS_TOKEN");
       const igId = resolveCred(connector, "igUserId", "META_INSTAGRAM_ACCOUNT_ID");
-      const imageUrl =
-        approval.visualCardData?.imageUrl ||
-        connector?.config?.defaultImageUrl?.trim() ||
-        "https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?w=1080&q=80";
-
-      if (!token || !igId) {
-        throw new Error("Instagram Live Mode requires Meta Access Token and Instagram Business Account ID.");
+      const imageUrl = approval.visualCardData?.imageUrl || connector?.config?.defaultImageUrl?.trim();
+      if (!token || !igId) throw new Error("Instagram Live Mode requires Meta Access Token and Instagram Business Account ID.");
+      if (!imageUrl) {
+        throw new Error("Instagram requires a public HTTPS image URL. Set CLOUDINARY_CLOUD_NAME in .env so your Design PNG is hosted automatically, or set a Default public image URL in Channels.");
       }
 
-      // Step 1: Create media container
-      const containerRes = await fetch(
-        `https://graph.facebook.com/v21.0/${encodeURIComponent(igId)}/media`,
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            image_url: imageUrl,
-            caption: fullText,
-            access_token: token,
-          }),
-        }
-      );
+      const containerRes = await fetch(`https://graph.facebook.com/v21.0/${encodeURIComponent(igId)}/media`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ image_url: imageUrl, caption: fullText, access_token: token }),
+      });
       if (!containerRes.ok) {
         const text = await containerRes.text();
         throw new Error(`Instagram container error ${containerRes.status}: ${text.slice(0, 220)}`);
       }
       const container = (await containerRes.json()) as { id?: string };
 
-      // Step 2: Publish container
-      const publishRes = await fetch(
-        `https://graph.facebook.com/v21.0/${encodeURIComponent(igId)}/media_publish`,
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            creation_id: container.id,
-            access_token: token,
-          }),
-        }
-      );
+      const publishRes = await fetch(`https://graph.facebook.com/v21.0/${encodeURIComponent(igId)}/media_publish`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ creation_id: container.id, access_token: token }),
+      });
       if (!publishRes.ok) {
         const text = await publishRes.text();
         throw new Error(`Instagram publish error ${publishRes.status}: ${text.slice(0, 220)}`);
@@ -354,8 +437,8 @@ export async function publishViaConnector(params: {
         success: true,
         mode: "live",
         externalId: published.id || simId,
-        externalUrl: `https://www.instagram.com/`,
-        message: "Published LIVE to Instagram Business via Meta Graph API.",
+        externalUrl: "https://www.instagram.com/",
+        message: "Published LIVE to Instagram Business with your Design image.",
       };
     }
 
@@ -364,25 +447,18 @@ export async function publishViaConnector(params: {
       const phoneId = resolveCred(connector, "phoneNumberId", "WHATSAPP_PHONE_NUMBER_ID");
       const recipient = resolveCred(connector, "recipientPhone", "WHATSAPP_DEFAULT_RECIPIENT");
       if (!token || !phoneId || !recipient) {
-        throw new Error("WhatsApp Live Mode requires Access Token, Phone Number ID, and Test Recipient Number.");
+        throw new Error("WhatsApp Live Mode requires Access Token, Phone Number ID, and Recipient Phone.");
       }
-
-      const res = await fetch(
-        `https://graph.facebook.com/v21.0/${encodeURIComponent(phoneId)}/messages`,
-        {
-          method: "POST",
-          headers: {
-            Authorization: `Bearer ${token}`,
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({
-            messaging_product: "whatsapp",
-            to: recipient.replace(/[^0-9]/g, ""),
-            type: "text",
-            text: { body: fullText },
-          }),
-        }
-      );
+      const res = await fetch(`https://graph.facebook.com/v21.0/${encodeURIComponent(phoneId)}/messages`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+        body: JSON.stringify({
+          messaging_product: "whatsapp",
+          to: recipient.replace(/[^0-9]/g, ""),
+          type: "text",
+          text: { body: fullText },
+        }),
+      });
       if (!res.ok) {
         const text = await res.text();
         throw new Error(`WhatsApp Cloud API ${res.status}: ${text.slice(0, 220)}`);
@@ -400,6 +476,7 @@ export async function publishViaConnector(params: {
     if (platform === "webhook") {
       const url = resolveCred(connector, "webhookUrl", "UNIFIED_WEBHOOK_URL");
       if (!url) throw new Error("Webhook Live Mode requires a target Webhook URL.");
+      assertSafePublicHttpUrl(url, "Webhook URL");
       const res = await fetch(url, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -411,11 +488,10 @@ export async function publishViaConnector(params: {
           title: approval.title,
           content: fullText,
           hashtags: approval.hashtags,
+          imageUrl: approval.visualCardData?.imageUrl || null,
         }),
       });
-      if (!res.ok) {
-        throw new Error(`Webhook returned HTTP ${res.status}.`);
-      }
+      if (!res.ok) throw new Error(`Webhook returned HTTP ${res.status}.`);
       return {
         success: true,
         mode: "live",

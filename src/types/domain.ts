@@ -1,30 +1,60 @@
 export type DepartmentId =
   | "executive"
   | "research"
-  | "product"
+  | "marketing"
   | "design"
   | "development"
-  | "marketing"
+  | "qa"
   | "social_media"
+  | "leads"
+  | "hr"
+  // Legacy department IDs kept in type union so historical DB rows never break
+  | "product"
   | "sales"
   | "support"
-  | "hr"
   | "finance"
   | "legal"
   | "operations"
   | "analytics";
 
+/** The focused, high-impact active departments for every company. */
+export const CORE_DEPARTMENTS = [
+  "executive",
+  "research",
+  "marketing",
+  "design",
+  "development",
+  "qa",
+  "leads",
+  "social_media",
+  "hr",
+] as const;
+
+export type CoreDepartmentId = (typeof CORE_DEPARTMENTS)[number];
+
 /** What a request produces for the owner to review. */
-export type DeliverableKind = "post" | "website" | "design" | "hiring" | "document";
+export type DeliverableKind = "post" | "website" | "design" | "hiring" | "leads" | "document";
 
 export type ConnectorPlatform =
   | "linkedin"
   | "instagram"
   | "facebook"
+  | "x"
   | "whatsapp"
-  | "webhook";
+  | "webhook"
+  | "serper"
+  | "apollo"
+  | "pexels"
+  | "github_token";
 
-export type ApprovalPlatform = ConnectorPlatform | "github" | "internal" | "website" | "design" | "hiring";
+export type ApprovalPlatform =
+  | ConnectorPlatform
+  | "github"
+  | "internal"
+  | "website"
+  | "design"
+  | "hiring"
+  | "leads";
 
 export interface Company {
   id: string;
@@ -58,6 +88,8 @@ export interface Agent {
   fallbackModels: string[];
   temperature: number;
   tools: string[];
+  /** Installed skill slugs attached to this agent (computed/enriched at runtime). */
+  skills?: string[];
   status: "active" | "paused";
   createdAt: string;
 }
@@ -94,6 +126,7 @@ export interface MissionStep {
     | "dev_spec"
     | "social_pack"
     | "hr_pack"
+    | "leads_pack"
     | "routing_plan"
     | "quality_check"
     | "website"
@@ -129,12 +162,23 @@ export interface VisualCardData {
   badge: string;
   bgFrom: string;
   bgTo: string;
-  /** Rendered card image, hosted on Cloudinary once the post is signed. */
+  /** Rendered card or design image, hosted on Cloudinary once the post is signed. */
   imageUrl?: string;
+  /** When created directly from a finished Design deliverable. */
+  designApprovalId?: string;
+  designIndex?: number;
+  sourceDesignUrl?: string;
 }
 
 /** Print style palettes the design team may use. Colours are fixed here, never chosen freely. */
-export type DesignPalette = "paper-red" | "white-blue" | "sage-orange" | "offwhite-green" | "grey-yellow" | "slate-black" | "brand";
+export type DesignPalette =
+  | "paper-red"
+  | "white-blue"
+  | "sage-orange"
+  | "offwhite-green"
+  | "grey-yellow"
+  | "slate-black"
+  | "brand";
 
 export interface DesignVariant {
   format: "square" | "story" | "banner" | "poster";
@@ -163,6 +207,47 @@ export interface DesignVariant {
   svg?: string;
   /** One line on the idea behind this option, in the team's words. */
   concept?: string;
+  /** Real sourced photo attribution if embedded in the design. */
+  photoCredit?: string;
+}
+
+export interface QaCheckItem {
+  label: string;
+  status: "pass" | "fixed" | "warn";
+  detail: string;
+}
+
+export interface QaReport {
+  passed: boolean;
+  score: number;
+  zeroGradientsPassed?: boolean;
+  imagesVerified?: number;
+  imagesBroken?: number;
+  hallucinationIssuesFixed: number;
+  summary: string;
+  checks: QaCheckItem[];
+}
+
+export interface SourcedCandidate {
+  id: string;
+  name: string;
+  headline: string;
+  company: string;
+  location: string;
+  source: "GitHub" | "LinkedIn" | "Behance" | "Dribbble" | "Dev.to" | "StackOverflow" | "Web";
+  profileUrl: string;
+  avatarUrl?: string;
+  email?: string;
+  website?: string;
+  bio: string;
+  skills: string[];
+  followers?: number;
+  repos?: number;
+  matchScore: number;
+  verdict: "Strong Match" | "Good Fit" | "Review";
+  fitSummary: string;
+  outreachHook: string;
+  verified: boolean;
 }
 
 export interface HiringCity {
@@ -192,13 +277,65 @@ export interface HiringPlan {
   interviewLoop: string[];
   jobPost: string;
   candidates: ScreenedCandidate[];
+  /** Real public people fetched live and displayed directly in the app. */
+  sourcedCandidates?: SourcedCandidate[];
+  sourcesUsed?: string[];
+  searchQueries?: string[];
+}
+
+export interface LeadRecord {
+  id: string;
+  companyName: string;
+  contactName: string;
+  roleTitle: string;
+  industry: string;
+  location: string;
+  website: string;
+  email: string;
+  phone: string;
+  linkedinUrl: string;
+  socialUrls: string[];
+  description: string;
+  fitScore: number;
+  priority: "Hot" | "Warm" | "Research";
+  buyingSignal: string;
+  outreachAngle: string;
+  source: string;
+  sourceUrl: string;
+  verified: boolean;
+}
+
+export interface LeadPack {
+  icpSummary: string;
+  targetQuery: string;
+  location: string;
+  totalFound: number;
+  verifiedEmails: number;
+  verifiedWebsites: number;
+  sourcesUsed: string[];
+  leads: LeadRecord[];
+  outreachPlaybook: Array<{
+    channel: string;
+    subject?: string;
+    body: string;
+  }>;
 }
 
 export type DeliverableArtifact =
-  | { kind: "website"; html?: string; hasHtml?: boolean; deployUrl?: string | null; deployedAt?: string | null; direction?: string }
-  | { kind: "design"; variants: DesignVariant[] }
-  | { kind: "hiring"; plan: HiringPlan }
-  /** Tables the Analytics team computed, ready to export to a spreadsheet. */
+  | {
+      kind: "website";
+      html?: string;
+      hasHtml?: boolean;
+      deployUrl?: string | null;
+      deployedAt?: string | null;
+      direction?: string;
+      imagesUsed?: Array<{ url: string; alt: string; source: string }>;
+      qaReport?: QaReport;
+    }
+  | { kind: "design"; variants: DesignVariant[]; qaReport?: QaReport }
+  | { kind: "hiring"; plan: HiringPlan; qaReport?: QaReport }
+  | { kind: "leads"; pack: LeadPack; qaReport?: QaReport }
+  /** Legacy analytics table support */
   | { kind: "analytics"; sheets: Array<{ title: string; rows: Array<Array<string | number>> }> };
 
 /** A file attached to a request: images go to a vision model, documents are read as text. */

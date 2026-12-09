@@ -32,7 +32,7 @@ export function GoogleActions({ item, company, kind, onChanged }: { item: Approv
   }, [item.id]);
 
   const canMail = kind === "document" || kind === "post";
-  const canSheet = kind === "document" || kind === "hiring" || item.artifact?.kind === "analytics";
+  const canSheet = kind === "document" || kind === "hiring" || kind === "leads" || item.artifact?.kind === "analytics";
   if (!canMail && !canSheet) return null;
 
   async function act(action: "gmail_draft" | "gmail_send" | "sheet") {

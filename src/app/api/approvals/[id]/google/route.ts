@@ -26,15 +26,37 @@ function documentRows(md: string): Array<Array<string>> {
 function sheetTabs(a: ApprovalItem) {
   const art = a.artifact;
   if (art?.kind === "analytics") return art.sheets;
+  if (art?.kind === "leads") {
+    const p = art.pack;
+    return [
+      {
+        title: "Verified Leads",
+        rows: [
+          ["Company", "Contact", "Role", "Industry", "Location", "Website", "Email", "Phone", "LinkedIn", "Fit Score", "Priority", "Buying Signal", "Outreach Angle", "Source"],
+          ...p.leads.map((l) => [l.companyName, l.contactName, l.roleTitle, l.industry, l.location, l.website, l.email, l.phone, l.linkedinUrl, l.fitScore, l.priority, l.buyingSignal, l.outreachAngle, l.sourceUrl]),
+        ],
+      },
+    ];
+  }
   if (art?.kind === "hiring") {
     const p = art.plan;
     return [
+      ...(p.sourcedCandidates?.length
+        ? [
+            {
+              title: "Fetched Candidates",
+              rows: [
+                ["Name", "Headline", "Company", "Location", "Source", "Match Score", "Verdict", "Email", "Profile URL", "Fit Summary", "Outreach Hook"],
+                ...p.sourcedCandidates.map((c) => [c.name, c.headline, c.company, c.location, c.source, c.matchScore, c.verdict, c.email ?? "", c.profileUrl, c.fitSummary, c.outreachHook]),
+              ],
+            },
+          ]
+        : []),
       { title: "Cities", rows: [["City", "Talent depth", "Salary band", "Time to hire", "Where to source", "Note"], ...p.cities.map((c) => [c.city, c.talentDepth, c.salaryBand, c.timeToHire, c.whereToSource.join(", "), c.note])] },
       ...(p.candidates.length
-        ? [{ title: "Candidates", rows: [["Name", "File", "Score", "Verdict", "Strengths", "Gaps"], ...p.candidates.map((c) => [c.name, c.fileName, c.score, c.verdict, c.strengths, c.gaps])] }]
+        ? [{ title: "Screened CVs", rows: [["Name", "File", "Score", "Verdict", "Strengths", "Gaps"], ...p.candidates.map((c) => [c.name, c.fileName, c.score, c.verdict, c.strengths, c.gaps])] }]
         : []),
       { title: "Scorecard", rows: [["Skill", "Weight", "What good looks like"], ...p.scorecard.map((s) => [s.skill, s.weight, s.signal])] },
-      { title: "Interview loop", rows: [["Step"], ...p.interviewLoop.map((s) => [s])] },
     ];
   }
   return [{ title: "Document", rows: documentRows(a.content) }];

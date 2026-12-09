@@ -9,46 +9,46 @@ const ITEMS = [
   {
     id: "website",
     icon: Globe,
-    title: "Websites",
-    team: "Marketing, then Engineering",
-    body: "A complete one page site from one sentence. Preview it on desktop and phone, ask for changes in plain words, then publish.",
-    points: ["Copy written first, then built", "Works on phones", "Publish to Vercel when you approve"],
-    image: { src: "/landing/website.webp", w: 1440, h: 900, alt: "A landing page made by the Engineering team" },
+    title: "Websites with Real Photos",
+    team: "Research -> Copywriting -> Engineering -> QA",
+    body: "Structured multi-stage build: market research, conversion copywriting, HTTP-verified real photography, flat zero-gradient design system, and automated QA verification.",
+    points: ["Verified real photography embedded", "Strict zero-gradient architectural styling", "Publish to Vercel in 1 click"],
+    image: { src: "/landing/website.webp", w: 1440, h: 900, alt: "A landing page made by Web Engineering" },
   },
   {
     id: "design",
     icon: Palette,
-    title: "Posters and social designs",
-    team: "Design",
-    body: "The Design team thinks about the brief, sketches five ideas, draws each one from scratch and keeps the best four.",
-    points: ["Square, poster, story and banner", "Every design drawn for this request", "Download as PNG"],
+    title: "Studio Designs -> Social Post",
+    team: "Research -> Design -> QA -> Social Media",
+    body: "Four studio-grade flat editorial PNGs per request. When a design is done, click Send to Social Media to generate captions and post directly via Connectors.",
+    points: ["Square, poster, story, and banner PNGs", "Strict zero-gradient flat studio style", "1-click Send to Social Media Agent"],
     image: { src: "/landing/design-3.webp", w: 720, h: 900, alt: "A poster made by the Design team" },
+  },
+  {
+    id: "leads",
+    icon: Sparkles,
+    title: "Verified Leads & Excel (.xlsx)",
+    team: "Research -> Lead Generation -> QA",
+    body: "Discovers real companies live, enriches websites for verified emails, phones, and social links, displays them in-app, and exports a formatted 3-sheet Excel workbook.",
+    points: ["Live website contact enrichment", "Interactive searchable Leads Table in-app", "1-click Excel (.xlsx) & CSV export"],
+    image: null,
   },
   {
     id: "hiring",
     icon: Users,
-    title: "Hiring plans",
-    team: "People and Hiring",
-    body: "Which cities to hire in, salary bands, the job post, a scorecard, and a fair screen of the CVs you attach.",
-    points: ["City by city comparison", "Links to search for people", "CVs ranked on evidence"],
+    title: "HR Live Candidate Fetching",
+    team: "HR & Talent Sourcing -> QA",
+    body: "Fetches real public candidates live and displays every profile directly inside the app with Match Scores, outreach notes, CV screening, and Excel export.",
+    points: ["Real people displayed right inside the site", "Zero fabricated profiles (QA provenance check)", "Download candidate Excel (.xlsx)"],
     image: null,
   },
   {
     id: "posts",
     icon: Megaphone,
-    title: "Social posts",
-    team: "Social Media",
-    body: "Posts written for each channel and previewed exactly as they will look. Nothing goes out until you sign.",
-    points: ["LinkedIn, Instagram, Facebook, WhatsApp", "Schedule for later", "Every publish logged"],
-    image: null,
-  },
-  {
-    id: "docs",
-    icon: FileText,
-    title: "Documents",
-    team: "The single best team",
-    body: "Emails, policies, proposals, plans and checklists in the right form, from the team that knows the subject.",
-    points: ["Legal, Finance, Sales, Support and more", "Assumptions stated, never invented", "Copy or download"],
+    title: "Multi-Channel Social Publishing",
+    team: "Research -> Social Media -> QA",
+    body: "Platform-native posts for LinkedIn, Instagram, Facebook, X, and WhatsApp — paired directly with your finished Design graphics and published through Connectors.",
+    points: ["LinkedIn, Instagram, Facebook, X, WhatsApp", "Attaches your actual Design PNG", "Schedule or publish directly"],
     image: null,
   },
 ];
@@ -98,7 +98,7 @@ export function DeliverablesExplorer() {
         })}
       </ul>
 
-      <div className="relative min-h-[360px] overflow-hidden rounded-[22px] bg-[linear-gradient(160deg,#ffd9bf_0%,#f6e6dc_40%,#dfe9f4_100%)] p-6 sm:p-8">
+      <div className="relative min-h-[360px] overflow-hidden rounded-[22px] border border-line bg-[#f2efe9] p-6 sm:p-8">
         {current.image ? (
           <div className="flex h-full items-center justify-center">
             <Image

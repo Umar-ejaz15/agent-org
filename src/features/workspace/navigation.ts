@@ -1,9 +1,9 @@
-import { Building2, FlaskConical, Home, Inbox, KeyRound, Users, type LucideIcon } from "lucide-react";
+import { Building2, FlaskConical, Home, Inbox, KeyRound, Megaphone, Users, type LucideIcon } from "lucide-react";
 
 /** All workspace pages live under /app/[company]. The site root is the public landing page. */
 export const APP_BASE = "/app";
 
-export type NavTab = "home" | "inbox" | "team" | "company" | "models" | "evaluation";
+export type NavTab = "home" | "inbox" | "social" | "team" | "company" | "models" | "evaluation";
 
 export interface NavItem {
   id: NavTab;
@@ -14,15 +14,16 @@ export interface NavItem {
   hint: string;
 }
 
-/** Four places an owner needs: ask, review, see who works here, and set up the company. */
+/** Workspace navigation: ask, review, publish from approved designs, manage team & connectors. */
 export const NAV_GROUPS: Array<{ label: string; operatorOnly?: boolean; items: NavItem[] }> = [
   {
     label: "Workspace",
     items: [
       { id: "home", label: "Home", segment: "", icon: Home, hint: "Ask your team" },
-      { id: "inbox", label: "Inbox", segment: "inbox", icon: Inbox, hint: "Review their work" },
-      { id: "team", label: "Team", segment: "team", icon: Users, hint: "Everyone who works here" },
-      { id: "company", label: "Company", segment: "company", icon: Building2, hint: "Brand, files and channels" },
+      { id: "inbox", label: "Inbox", segment: "inbox", icon: Inbox, hint: "Review deliverables" },
+      { id: "social", label: "Social Studio", segment: "social", icon: Megaphone, hint: "Approved designs & direct posting" },
+      { id: "team", label: "Team", segment: "team", icon: Users, hint: "9 teams & installed skills" },
+      { id: "company", label: "Company", segment: "company", icon: Building2, hint: "Brand, files & connectors" },
     ],
   },
   {

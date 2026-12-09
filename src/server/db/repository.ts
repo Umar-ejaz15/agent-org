@@ -11,19 +11,8 @@ import {
   createInitialSeedSnapshot,
   DEFAULT_ROUTING,
 } from "@/server/db/seed-data";
-import type {
-  Agent,
-  ApprovalItem,
-  BrandMemory,
-  Company,
-  Connector,
-  ConnectorPlatform,
-  DepartmentId,
-  Mission,
-  MissionStep,
-  PublishLog,
-  StoreSnapshot,
-} from "@/types/domain";
+import { getSkillNamesForDepartment } from "@/server/skills/registry";
+import { CORE_DEPARTMENTS, type Agent, type ApprovalItem, type BrandMemory, type Company, type Connector, type ConnectorPlatform, type DepartmentId, type Mission, type MissionStep, type PublishLog, type StoreSnapshot } from "@/types/domain";
 
 const DATA_DIR = path.join(process.cwd(), ".data");
 const STORE_PATH = path.join(DATA_DIR, "agentorg-state.json");
@@ -88,19 +77,62 @@ function writeLocalStore(snapshot: StoreSnapshot): void {
   fs.writeFileSync(STORE_PATH, JSON.stringify(snapshot, null, 2), "utf-8");
 }
 
-/** Companies created before a department existed get its default agent. */
-function missingDepartmentAgents(snap: StoreSnapshot): Agent[] {
-  const out: Agent[] = [];
+const CORE_DEPT_SET = new Set<string>(CORE_DEPARTMENTS);
+
+/** Ensures every company has the focused 9-agent roster with installed skills, prunes obsolete departments, and adds new connectors. */
+function computeOrgSync(snap: StoreSnapshot): {
+  missingAgents: Agent[];
+  obsoleteAgentIds: string[];
+  upgradedAgents: Agent[];
+  missingConnectors: Connector[];
+} {
+  const missingAgents: Agent[] = [];
+  const obsoleteAgentIds: string[] = [];
+  const upgradedAgents: Agent[] = [];
+  const missingConnectors: Connector[] = [];
+
   for (const company of snap.companies) {
-    const have = new Set(snap.agents.filter((a) => a.companyId === company.id).map((a) => a.department));
-    const execId = snap.agents.find((a) => a.companyId === company.id && a.department === "executive")?.id ?? null;
-    for (const agent of buildDefaultAgentsForCompany(company)) {
-      if (have.has(agent.department)) continue;
-      have.add(agent.department);
-      out.push({ ...agent, reportsToId: agent.department === "executive" ? null : execId });
+    const companyAgents = snap.agents.filter((a) => a.companyId === company.id);
+    const defaults = buildDefaultAgentsForCompany(company);
+    const defaultsByDept = new Map(defaults.map((d) => [d.department, d]));
+    const haveDept = new Set<string>();
+    const execId = companyAgents.find((a) => a.department === "executive")?.id ?? defaults.find((d) => d.department === "executive")?.id ?? null;
+
+    for (const existing of companyAgents) {
+      if (!CORE_DEPT_SET.has(existing.department)) {
+        obsoleteAgentIds.push(existing.id);
+        continue;
+      }
+      haveDept.add(existing.department);
+      const target = defaultsByDept.get(existing.department);
+      if (target && !existing.systemPrompt.includes("=== INSTALLED SKILL:")) {
+        upgradedAgents.push({
+          ...existing,
+          name: target.name,
+          roleTitle: target.roleTitle,
+          description: target.description,
+          systemPrompt: target.systemPrompt,
+          tools: target.tools,
+          skills: target.skills,
+        });
+      }
+    }
+
+    for (const def of defaults) {
+      if (haveDept.has(def.department)) continue;
+      haveDept.add(def.department);
+      missingAgents.push({ ...def, reportsToId: def.department === "executive" ? null : execId });
+    }
+
+    const haveConn = new Set(snap.connectors.filter((c) => c.companyId === company.id).map((c) => c.platform));
+    for (const conn of buildDefaultConnectorsForCompany(company)) {
+      if (haveConn.has(conn.platform)) continue;
+      haveConn.add(conn.platform);
+      missingConnectors.push(conn);
     }
   }
-  return out;
+
+  return { missingAgents, obsoleteAgentIds, upgradedAgents, missingConnectors };
 }
 
 // Mask sensitive token fields before returning connector config to client UI
@@ -109,7 +141,11 @@ export function maskConnectorForClient(connector: Connector): Connector {
   for (const [k, v] of Object.entries(connector.config || {})) {
     if (!v) {
       maskedConfig[k] = "";
-    } else if (k.toLowerCase().includes("token") || k.toLowerCase().includes("secret")) {
+    } else if (
+      k.toLowerCase().includes("token") ||
+      k.toLowerCase().includes("secret") ||
+      k.toLowerCase().includes("key")
+    ) {
       maskedConfig[k] = v.length > 10 ? `${v.slice(0, 6)}••••${v.slice(-4)}` : "••••••••";
     } else {
       maskedConfig[k] = v;
@@ -143,9 +179,10 @@ export const repo = {
         .onConflictDoNothing();
     }
     for (const a of seed.agents) {
+      const { skills: _s, ...agentRow } = a;
       await db
         .insert(schema.agents)
-        .values({ ...a, createdAt: new Date(a.createdAt) })
+        .values({ ...agentRow, createdAt: new Date(a.createdAt) })
         .onConflictDoNothing();
     }
     for (const m of seed.memories) {
@@ -180,20 +217,79 @@ export const repo = {
 
   async getFullSnapshot(): Promise<StoreSnapshot> {
     const snap = await this.loadSnapshot();
-    const missing = missingDepartmentAgents(snap);
-    if (missing.length === 0) return snap;
-    const db = getNeonDb();
-    if (db) {
-      await db
-        .insert(schema.agents)
-        .values(missing.map((a) => ({ ...a, createdAt: new Date(a.createdAt) })))
-        .onConflictDoNothing();
-    } else {
-      const store = readLocalStore();
-      store.agents.push(...missing);
-      writeLocalStore(store);
+    const { missingAgents, obsoleteAgentIds, upgradedAgents, missingConnectors } = computeOrgSync(snap);
+    const hasChanges =
+      missingAgents.length > 0 ||
+      obsoleteAgentIds.length > 0 ||
+      upgradedAgents.length > 0 ||
+      missingConnectors.length > 0;
+
+    if (hasChanges) {
+      const db = getNeonDb();
+      if (db) {
+        if (obsoleteAgentIds.length) {
+          for (const id of obsoleteAgentIds) {
+            await db.delete(schema.agents).where(eq(schema.agents.id, id));
+          }
+        }
+        if (upgradedAgents.length) {
+          for (const a of upgradedAgents) {
+            await db
+              .update(schema.agents)
+              .set({
+                name: a.name,
+                roleTitle: a.roleTitle,
+                description: a.description,
+                systemPrompt: a.systemPrompt,
+                tools: a.tools,
+              })
+              .where(eq(schema.agents.id, a.id));
+          }
+        }
+        if (missingAgents.length) {
+          await db
+            .insert(schema.agents)
+            .values(missingAgents.map(({ skills: _s, ...a }) => ({ ...a, createdAt: new Date(a.createdAt) })))
+            .onConflictDoNothing();
+        }
+        if (missingConnectors.length) {
+          await db
+            .insert(schema.connectors)
+            .values(
+              missingConnectors.map((c) => ({
+                ...c,
+                lastTestedAt: null,
+                updatedAt: new Date(c.updatedAt),
+              }))
+            )
+            .onConflictDoNothing();
+        }
+      } else {
+        const store = readLocalStore();
+        const obsoleteSet = new Set(obsoleteAgentIds);
+        const upgradeMap = new Map(upgradedAgents.map((a) => [a.id, a]));
+        store.agents = store.agents
+          .filter((a) => !obsoleteSet.has(a.id))
+          .map((a) => upgradeMap.get(a.id) ?? a);
+        store.agents.push(...missingAgents);
+        store.connectors.push(...missingConnectors);
+        writeLocalStore(store);
+      }
+
+      const obsoleteSet = new Set(obsoleteAgentIds);
+      const upgradeMap = new Map(upgradedAgents.map((a) => [a.id, a]));
+      snap.agents = snap.agents
+        .filter((a) => !obsoleteSet.has(a.id))
+        .map((a) => upgradeMap.get(a.id) ?? a);
+      snap.agents.push(...missingAgents);
+      snap.connectors.push(...missingConnectors);
     }
-    snap.agents.push(...missing);
+
+    // Always attach installed skill names to every returned agent for UI display.
+    snap.agents = snap.agents.map((a) => ({
+      ...a,
+      skills: a.skills?.length ? a.skills : getSkillNamesForDepartment(a.department),
+    }));
     return snap;
   },
 
@@ -370,7 +466,8 @@ export const repo = {
       updatedAt: new Date(company.updatedAt),
     });
     for (const a of defaultAgents) {
-      await db.insert(schema.agents).values({ ...a, createdAt: new Date(a.createdAt) });
+      const { skills: _s, ...agentRow } = a;
+      await db.insert(schema.agents).values({ ...agentRow, createdAt: new Date(a.createdAt) });
     }
     for (const c of defaultConnectors) {
       await db.insert(schema.connectors).values({
@@ -415,7 +512,8 @@ export const repo = {
       writeLocalStore(store);
       return agent;
     }
-    await db.insert(schema.agents).values({ ...agent, createdAt: new Date(agent.createdAt) });
+    const { skills: _s, ...agentRow } = agent;
+    await db.insert(schema.agents).values({ ...agentRow, createdAt: new Date(agent.createdAt) });
     return agent;
   },
 
@@ -429,7 +527,7 @@ export const repo = {
       writeLocalStore(store);
       return store.agents[idx];
     }
-    const { id: _id, createdAt: _c, ...rest } = patch;
+    const { id: _id, createdAt: _c, skills: _s, ...rest } = patch;
     await db.update(schema.agents).set(rest).where(eq(schema.agents.id, agentId));
     const snap = await this.getFullSnapshot();
     return snap.agents.find((a) => a.id === agentId) ?? null;

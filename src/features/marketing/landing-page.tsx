@@ -7,34 +7,30 @@ import { DeliverablesExplorer } from "@/features/marketing/deliverables-explorer
 
 const TEAM: Array<{ group: string; note: string; people: Array<[string, string]> }> = [
   {
-    group: "Build",
-    note: "What you sell and where people find it",
+    group: "Research & Strategy",
+    note: "Grounds every project in real facts before execution",
     people: [
-      ["Product", "Feature specs, user stories, roadmaps"],
-      ["Design", "Posters, stories, banners and posts as images"],
-      ["Engineering", "Complete websites you can publish"],
+      ["Chief of Staff", "Structured multi-stage pipeline orchestration"],
+      ["Research", "Live web intelligence, competitors, ICP & visual refs"],
+      ["Copywriting", "Zero-slop conversion website & campaign messaging"],
     ],
   },
   {
-    group: "Grow",
-    note: "Getting customers to notice and buy",
+    group: "Creative, Build & QA",
+    note: "Studio execution with strict engineering guardrails",
     people: [
-      ["Research", "Market angles, competitors, buyer objections"],
-      ["Marketing", "Campaigns, emails, landing page copy"],
-      ["Social Media", "LinkedIn, Instagram, Facebook, WhatsApp"],
-      ["Sales", "Outreach, proposals, follow ups"],
-      ["Analytics", "Sales and campaign numbers, explained"],
+      ["Design", "Flat zero-gradient posters & graphics -> Send to Social"],
+      ["Web Engineering", "Responsive websites with verified real photography"],
+      ["QA Engineering", "Zero-gradient, image & anti-hallucination verification"],
     ],
   },
   {
-    group: "Run",
-    note: "Keeping the company working",
+    group: "Growth, Leads & Talent",
+    note: "Real people, verified leads, and direct publishing",
     people: [
-      ["Customer Support", "Replies, FAQs, help articles"],
-      ["People and Hiring", "Best cities to hire in, CV screening"],
-      ["Finance", "Budgets, pricing, forecasts"],
-      ["Legal", "Contracts, policies, terms"],
-      ["Operations", "SOPs, vendors, checklists"],
+      ["Lead Generation", "Live discovery, site email scraping & Excel (.xlsx)"],
+      ["Social Media", "LinkedIn, Instagram, Facebook, X & WhatsApp publishing"],
+      ["HR & Talent Sourcing", "Live fetched candidate profiles shown directly in-app"],
     ],
   },
 ];
@@ -69,8 +65,8 @@ export function LandingPage({ signedIn }: { signedIn: boolean }) {
 
   return (
     <div className="min-h-screen bg-card text-ink">
-      {/* Hero, on a soft sky */}
-      <div className="relative overflow-hidden bg-[linear-gradient(180deg,#a9d2f3_0%,#cfe6f8_32%,#eef6fc_62%,#ffffff_100%)]">
+      {/* Hero, flat solid architectural light ground — zero gradients */}
+      <div className="relative overflow-hidden border-b border-line bg-[#f4f3ef]">
         <header className="sticky top-3 z-30 px-4 pt-3">
           <div className="mx-auto flex h-14 max-w-[1120px] items-center justify-between rounded-full border border-white/80 bg-white/85 pl-5 pr-2 backdrop-blur-md">
             <Link href="/" aria-label="AgentOrg home">
@@ -96,9 +92,9 @@ export function LandingPage({ signedIn }: { signedIn: boolean }) {
         </header>
 
         <section className="mx-auto max-w-[1120px] px-6 pb-16 pt-16 text-center sm:pt-20">
-          <p className="mx-auto inline-flex items-center gap-2 rounded-full border border-white/90 bg-white/80 px-3.5 py-1.5 text-[13.5px] text-ink-2 backdrop-blur">
-            <span className="rounded-full bg-orange px-1.5 text-[12px] font-semibold leading-5 text-white">14</span>
-            teams ready for every company
+          <p className="mx-auto inline-flex items-center gap-2 rounded-full border border-line bg-white px-3.5 py-1.5 text-[13.5px] text-ink-2">
+            <span className="rounded-full bg-orange px-1.5 text-[12px] font-semibold leading-5 text-white">9</span>
+            focused specialist teams with installed skills
           </p>
           <h1 className="t-display mx-auto mt-7 max-w-[15ch] text-[46px] leading-[1.02] sm:text-[76px]">
             A full <span className="serif-i">company</span> team for <span className="serif-i">every brand</span> you run
@@ -162,10 +158,10 @@ export function LandingPage({ signedIn }: { signedIn: boolean }) {
             </div>
             <dl className="mt-16 grid grid-cols-2 gap-8 border-t border-line pt-10 md:grid-cols-4">
               {[
-                ["14", "teams for every company"],
-                ["6", "kinds of finished work"],
-                ["4", "design options per request"],
-                ["0", "posts sent without your approval"],
+                ["9", "specialist teams with skills"],
+                ["0", "gradients in generated sites & art"],
+                ["4", "studio design options per request"],
+                ["100%", "QA verified before inbox"],
               ].map(([n, l]) => (
                 <div key={l}>
                   <dt className="t-figure text-[56px] leading-none">{n}</dt>
@@ -214,7 +210,7 @@ export function LandingPage({ signedIn }: { signedIn: boolean }) {
           <div className="mx-auto max-w-[1120px] px-6 py-24">
             <p className="eyebrow">The team</p>
             <h2 className="t-display mt-4 max-w-[20ch] text-[40px] leading-[1.05] sm:text-[48px]">
-              Fourteen teams, <span className="serif-i">one sentence</span> away
+              Nine elite teams, <span className="serif-i">one structured</span> workflow
             </h2>
             <div className="mt-12 grid gap-3 lg:grid-cols-3">
               {TEAM.map((g) => (
@@ -297,16 +293,16 @@ export function LandingPage({ signedIn }: { signedIn: boolean }) {
           </div>
         </section>
 
-        {/* Closing, the warm band */}
+        {/* Closing, solid crisp dark band — zero gradients */}
         <section className="px-4 py-16">
-          <div className="mx-auto max-w-[1120px] overflow-hidden rounded-[28px] bg-[linear-gradient(135deg,#ff6a13_0%,#ff8f4d_45%,#ffd2b3_100%)] px-8 py-16 text-white md:px-14">
+          <div className="mx-auto max-w-[1120px] overflow-hidden rounded-[28px] bg-ink px-8 py-16 text-white md:px-14">
             <h2 className="max-w-[18ch] text-[40px] font-semibold leading-[1.05] tracking-[-0.04em] sm:text-[52px]">
               Stop being <span className="serif-i">every department</span>.
             </h2>
             <p className="mt-4 max-w-[44ch] text-[17px] text-white/90">
               Add your company, ask for the first thing on your list, and approve it from your inbox.
             </p>
-            <Link href={primary.href} className="btn btn-primary btn-lg mt-8">
+            <Link href={primary.href} className="btn btn-marigold btn-lg mt-8">
               {primary.label}
             </Link>
           </div>

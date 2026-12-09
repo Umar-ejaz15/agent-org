@@ -2,6 +2,7 @@ import { fenceUntrusted, UNTRUSTED_NOTE } from "@/server/storage/attachments";
 import { NextResponse } from "next/server";
 import { repo } from "@/server/db/repository";
 import { callOpenRouter, DEFAULT_DEEPSEEK_MODEL } from "@/server/ai/model-router";
+import { assertSafePublicHttpUrl, isSafePublicHttpUrl } from "@/server/security/url-guard";
 
 export const maxDuration = 60;
 
@@ -35,8 +36,8 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
   const body = (await request.json().catch(() => ({}))) as { url?: string };
   let url: URL;
   try {
-    url = new URL((body.url || company.websiteUrl || "").trim().replace(/^(?!https?:\/\/)/, "https://"));
-    if (!/^https?:$/.test(url.protocol) || /^(localhost|127\.|10\.|192\.168\.|169\.254\.)/.test(url.hostname)) throw new Error();
+    const raw = (body.url || company.websiteUrl || "").trim().replace(/^(?!https?:\/\/)/, "https://");
+    url = assertSafePublicHttpUrl(raw, "website URL");
   } catch {
     return NextResponse.json({ error: "Enter the full address of a public website." }, { status: 400 });
   }
@@ -48,6 +49,9 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
       redirect: "follow",
       signal: AbortSignal.timeout(12000),
     });
+    if (res.url && !isSafePublicHttpUrl(res.url)) {
+      return NextResponse.json({ error: "Redirected to a restricted address." }, { status: 400 });
+    }
     if (!res.ok) throw new Error(`The site answered ${res.status}.`);
     html = (await res.text()).slice(0, 600_000);
   } catch (err) {

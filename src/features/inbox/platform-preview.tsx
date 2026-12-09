@@ -22,25 +22,56 @@ import type { ApprovalItem, Company, Connector } from "@/types/domain";
 
 const SYSTEM_FONT = { fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif' };
 
-/** The design team's card, set as an editorial poster. */
+/** Displays either the actual finished Design PNG attached by Design-to-Social OR a crisp flat zero-gradient card. */
 function VisualCard({ item, company, ratio }: { item: ApprovalItem; company: Company; ratio: string }) {
   const raw = item.visualCardData!;
+  const realDesignSrc = raw.sourceDesignUrl || raw.imageUrl;
+
+  if (realDesignSrc) {
+    return (
+      <div className="relative w-full overflow-hidden border-y border-line bg-[#f6f5f0]">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          src={realDesignSrc}
+          alt={plain(raw.headline)}
+          className="block max-h-[540px] w-full object-contain bg-[#f6f5f0]"
+        />
+      </div>
+    );
+  }
+
   const card = { ...raw, headline: plain(raw.headline), subheadline: plain(raw.subheadline), badge: plain(raw.badge) };
+  const accent = card.bgTo || company.brandColor || "#111113";
   return (
-    <div className="@container relative w-full overflow-hidden text-white" style={{ aspectRatio: ratio, background: card.bgFrom }}>
-      <span
-        aria-hidden
-        className="absolute -right-[18%] -top-[30%] aspect-square w-[62%] rounded-full"
-        style={{ background: card.bgTo }}
-      />
-      {/* Darkens the lower half so white type stays readable on any brand colour. */}
-      <span aria-hidden className="absolute inset-0 bg-gradient-to-t from-black/60 via-black/25 to-transparent" />
-      <div className="absolute inset-0 flex flex-col justify-between p-[6cqw] font-sans">
-        <span className="self-start bg-white font-semibold px-[2.2cqw] py-[0.8cqw] text-[max(12px,2.8cqw)] text-ink">{card.badge}</span>
+    <div
+      className="@container relative w-full overflow-hidden bg-[#f6f5f0] text-[#111113]"
+      style={{ aspectRatio: ratio }}
+    >
+      {/* Solid flat architectural left bar — strictly zero gradients */}
+      <span aria-hidden className="absolute inset-y-0 left-0 w-[2.2cqw]" style={{ background: accent }} />
+      <div className="absolute inset-0 flex flex-col justify-between p-[6cqw] pl-[8cqw] font-sans">
+        <div className="flex items-center justify-between border-b border-[#111113] pb-[2cqw]">
+          <span className="font-semibold text-[max(12px,2.8cqw)]">{company.name}</span>
+          <span
+            className="px-[2.2cqw] py-[0.8cqw] font-semibold text-white text-[max(11px,2.4cqw)]"
+            style={{ background: accent }}
+          >
+            {card.badge}
+          </span>
+        </div>
         <div>
-          <p className="line-clamp-4 font-semibold leading-[1.05] tracking-[-0.02em] text-[max(18px,7.6cqw)] break-words">{card.headline}</p>
-          <p className="mt-[2cqw] line-clamp-2 text-[max(12px,3.4cqw)] font-medium leading-snug">{card.subheadline}</p>
-          <p className="mt-[3cqw] font-semibold border-t border-white/50 pt-[2cqw] text-[max(12px,2.8cqw)]">{company.name}</p>
+          <p className="line-clamp-4 font-semibold leading-[1.06] tracking-[-0.02em] text-[max(18px,7.2cqw)] break-words">
+            {card.headline}
+          </p>
+          <p className="mt-[2cqw] line-clamp-2 text-[max(12px,3.2cqw)] leading-snug text-[#46464e]">
+            {card.subheadline}
+          </p>
+        </div>
+        <div className="flex items-center justify-between border-t border-[#d4d4d0] pt-[2cqw] text-[max(11px,2.4cqw)] text-[#52525b]">
+          <span className="truncate">{company.tagline}</span>
+          <span className="font-semibold" style={{ color: accent }}>
+            {company.industry}
+          </span>
         </div>
       </div>
     </div>
@@ -58,8 +89,8 @@ function Avatar({ company, size = 44, ring }: { company: Company; size?: number;
   );
   if (!ring) return inner;
   return (
-    <span className="shrink-0 rounded-full bg-gradient-to-tr from-[#feda75] via-[#d62976] to-[#4f5bd5] p-[2px]">
-      <span className="block rounded-full bg-white p-[2px]">{inner}</span>
+    <span className="shrink-0 rounded-full border-2 border-[#111113] p-[2px]">
+      {inner}
     </span>
   );
 }
@@ -123,6 +154,39 @@ export function PlatformPreview({
     );
   }
 
+  if (item.platform === "x") {
+    const username = connector?.accountHandle?.replace(/^@/, "") || handle;
+    return (
+      <div style={SYSTEM_FONT} className="w-full max-w-[520px] overflow-hidden rounded-2xl border border-[#cfd9de] bg-white p-4 text-[15px] leading-[1.4] text-[#0f1419]">
+        <div className="flex items-start gap-3">
+          <Avatar company={company} size={42} />
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center gap-1.5">
+              <span className="truncate font-bold">{company.name}</span>
+              <span className="truncate text-[14px] text-[#536471]">@{username} · Now</span>
+            </div>
+            <div className="mt-1.5">
+              {body}
+              <Tags tags={item.hashtags} color="#1d9bf0" />
+            </div>
+            {item.visualCardData && (
+              <div className="mt-3 overflow-hidden rounded-xl border border-[#cfd9de]">
+                <VisualCard item={item} company={company} ratio="16 / 9" />
+              </div>
+            )}
+            <div className="mt-3 flex justify-between text-[#536471]" aria-hidden>
+              <MessageCircle className="h-4 w-4" />
+              <Repeat2 className="h-4 w-4" />
+              <Heart className="h-4 w-4" />
+              <Bookmark className="h-4 w-4" />
+              <Share2 className="h-4 w-4" />
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   if (item.platform === "instagram") {
     const username = connector?.accountHandle?.startsWith("@") ? connector.accountHandle.slice(1) : handle;
     return (
@@ -137,7 +201,7 @@ export function PlatformPreview({
         ) : (
           <div className="flex aspect-square flex-col items-center justify-center gap-2 bg-[#fafafa] text-[#737373]">
             <Camera className="h-10 w-10" />
-            No design card for this draft
+            No design image attached
           </div>
         )}
         <div className="flex items-center gap-4 px-3 pt-3" aria-hidden>
@@ -159,7 +223,7 @@ export function PlatformPreview({
 
   if (item.platform === "facebook") {
     return (
-      <div style={SYSTEM_FONT} className="w-full max-w-[520px] overflow-hidden rounded-lg border border-[#dddfe2] bg-white text-[15px] leading-[1.4] text-[#050505] shadow-sm">
+      <div style={SYSTEM_FONT} className="w-full max-w-[520px] overflow-hidden rounded-lg border border-[#dddfe2] bg-white text-[15px] leading-[1.4] text-[#050505]">
         <div className="flex items-center gap-2.5 p-3 pb-2">
           <Avatar company={company} size={40} />
           <div className="min-w-0 flex-1">
@@ -195,7 +259,7 @@ export function PlatformPreview({
         </div>
         <div className="min-h-[380px] bg-[#efe7de] p-3">
           <p className="mx-auto mb-3 w-fit rounded-md bg-white px-3 py-1 text-[12.5px] text-[#54656f]">Today</p>
-          <div className="w-[92%] rounded-lg rounded-tl-none bg-white p-1.5 shadow-sm">
+          <div className="w-[92%] rounded-lg rounded-tl-none bg-white p-1.5">
             {item.visualCardData && (
               <div className="mb-1.5 overflow-hidden rounded-md">
                 <VisualCard item={item} company={company} ratio="1.91 / 1" />
