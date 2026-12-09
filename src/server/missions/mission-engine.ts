@@ -15,6 +15,7 @@ import { parseTable, profileActivity, profileTable, type Profile, type Table } f
 import { isStorageConfigured } from "@/server/storage/files";
 import sharp from "sharp";
 import { PALETTE_NAMES, PALETTES } from "@/server/media/design-image";
+import { buildWebsite, reviseWebsite, SITE_DIRECTIONS } from "@/server/missions/website-builder";
 import { cleanSvg, DESIGN_FONTS, DESIGN_SIZES, renderSvg, type DesignFormat } from "@/server/media/svg-design";
 import {
   fallbackDesigns,
@@ -727,32 +728,67 @@ export async function runMultiAgentMission(params: {
         });
       }
     } else if (kind === "website") {
-      completion = await run(
-        [
-          `TASK: Build the complete website as ONE self contained HTML file.`,
-          `Requirements:`,
-          `- Start with <!DOCTYPE html>. All CSS in one <style> tag. No JavaScript frameworks; a few lines of vanilla JS are fine.`,
-          `- You may load one Google Font. Do not use external images: use CSS shapes, gradients or inline SVG for visuals.`,
-          `- Fully responsive, accessible, real copy written for ${company.name} (no lorem ipsum), clear call to action.`,
-          `- Sections that fit the request, typically: navigation, hero, offer or features, proof, how it works, call to action, footer.`,
-          `- Use the brand colours ${company.brandColor} and ${company.accentColor}.`,
-          files.images.length ? `- Match the layout, mood, spacing and colours of the attached reference images as closely as you can.` : "",
-          `- Never use em dashes or en dashes in the copy.`,
-          `- Never invent testimonials, reviews, customer names, ratings, discount figures or statistics. Where the owner has not given an offer or proof, use a clearly marked placeholder such as [X% off] or leave that section out.`,
-          `Return only the HTML in a \`\`\`html block.`,
-        ].filter(Boolean).join("\n"),
-        8000,
-        () => "```html\n" + fallbackWebsite(company, objective) + "\n```",
-        0.5
-      );
-      const html = extractHtml(completion.content) ?? fallbackWebsite(company, objective);
-      const sections = [...html.matchAll(/<(?:section|header|footer)[^>]*?(?:id="([^"]+)")?[^>]*>[\s\S]*?<h[12][^>]*>([\s\S]*?)<\/h[12]>/gi)]
-        .map((m) => m[2].replace(/<[^>]+>/g, "").trim())
-        .filter(Boolean)
-        .slice(0, 8);
+      // A full site, planned and built section by section, in a direction this company has not had before.
+      const snapshot = await repo.getFullSnapshot();
+      const avoidDirections = snapshot.approvals
+        .filter((a) => a.companyId === company.id && a.artifact?.kind === "website")
+        .sort((x, y) => y.createdAt.localeCompare(x.createdAt))
+        .slice(0, 2)
+        .map((a) => (a.artifact?.kind === "website" ? a.artifact.direction ?? "" : ""))
+        .filter(Boolean);
+      const built = await buildWebsite({
+        run,
+        company,
+        objective,
+        seed: mission.id,
+        avoidDirections,
+        hasReferences: files.images.length > 0,
+        report: (markdown) => {
+          step.outputMarkdown = markdown;
+          onEvent?.({ type: "step_progress", step: { ...step } });
+        },
+      }).catch((error) => {
+        console.error("[website] staged build failed, using the single pass:", error);
+        return null;
+      });
+      let direction: string | undefined;
+      let html: string;
+      if (built) {
+        completion = built.completion;
+        html = built.html;
+        direction = built.direction;
+      } else {
+        completion = await run(
+          [
+            `TASK: Build the complete website as ONE self contained HTML file.`,
+            `Requirements:`,
+            `- Start with <!DOCTYPE html>. All CSS in one <style> tag. No JavaScript frameworks; a few lines of vanilla JS are fine.`,
+            `- You may load one Google Font. Do not use external images: use CSS shapes, gradients or inline SVG for visuals.`,
+            `- Fully responsive, accessible, real copy written for ${company.name} (no lorem ipsum), clear call to action.`,
+            `- Sections that fit the request, typically: navigation, hero, offer or features, proof, how it works, call to action, footer.`,
+            `- Use the brand colours ${company.brandColor} and ${company.accentColor}.`,
+            files.images.length ? `- Match the layout, mood, spacing and colours of the attached reference images as closely as you can.` : "",
+            `- Never use em dashes or en dashes in the copy.`,
+            `- Never invent testimonials, reviews, customer names, ratings, discount figures or statistics. Where the owner has not given an offer or proof, use a clearly marked placeholder such as [X% off] or leave that section out.`,
+            `Return only the HTML in a \`\`\`html block.`,
+          ].filter(Boolean).join("\n"),
+          8000,
+          () => "```html\n" + fallbackWebsite(company, objective) + "\n```",
+          0.5
+        );
+        const single = extractHtml(completion.content);
+        // A reply cut off by the length limit has no closing </html>: never save half a site.
+        html = single && /<\/html>\s*$/i.test(single) && /<\/body>/i.test(single) ? single : fallbackWebsite(company, objective);
+      }
+      const sections = built
+        ? built.sections
+        : [...html.matchAll(/<(?:section|header|footer)[^>]*?(?:id="([^"]+)")?[^>]*>[\s\S]*?<h[12][^>]*>([\s\S]*?)<\/h[12]>/gi)]
+            .map((m) => m[2].replace(/<[^>]+>/g, "").trim())
+            .filter(Boolean)
+            .slice(0, 8);
       step.outputMarkdown = [
         `### Website ready to preview`,
-        `A one page site for ${company.name.replace(/\.$/, "")}, ${Math.round(html.length / 1024)} KB, works on desktop and phone.`,
+        `A full site for ${company.name.replace(/\.$/, "")}${direction ? ` in the ${SITE_DIRECTIONS.find((d) => d.id === direction)?.name.toLowerCase() ?? direction} style` : ""}, ${Math.round(html.length / 1024)} KB, works on desktop and phone.`,
         ...(sections.length ? ["", "**Sections**", ...sections.map((x) => `- ${x.replace(/[.,]$/, "")}`)] : []),
         ``,
         `Open it from your inbox to preview it full screen, ask for changes, or publish it to Vercel.`,
@@ -762,7 +798,7 @@ export async function runMultiAgentMission(params: {
         platform: "website",
         title: `Website: ${mission.title}`,
         content: step.outputMarkdown,
-        artifact: { kind: "website", html, deployUrl: null, deployedAt: null },
+        artifact: { kind: "website", html, deployUrl: null, deployedAt: null, direction },
       });
     } else if (kind === "design") {
       const result = await designInStages({
@@ -1470,12 +1506,26 @@ export async function reviseApprovalWithAgent(params: {
 
   if (art?.kind === "website") {
     const current = art.html ?? fallbackWebsite(company, approval.title);
+    // Sites built in sections are changed section by section, so nothing gets cut off.
+    const partial = await reviseWebsite({ html: current, call: (prompt, maxTokens, sandbox) => call(prompt, maxTokens, sandbox) }).catch(() => null);
+    if (partial) {
+      const draftPartial = { ...approval, artifact: { ...art, html: partial.html } };
+      await checkRevision(draftPartial);
+      return (await repo.updateApproval(approval.id, {
+        artifact: { ...art, html: (draftPartial.artifact as { html: string }).html, deployUrl: null, deployedAt: null },
+        status: "pending",
+        revisionNotes: notes,
+      })) ?? approval;
+    }
     const r = await call(
       `Here is the current website. Apply the owner's feedback and return the complete updated HTML file in a \`\`\`html block. Keep everything the feedback does not mention.\n\n${current.slice(0, 40000)}`,
       8000,
       () => "```html\n" + current + "\n```"
     );
-    const draft = { ...approval, artifact: { ...art, html: extractHtml(r.content) ?? current } };
+    const revised = extractHtml(r.content);
+    const complete = revised && /<\/html>\s*$/i.test(revised) ? revised : null;
+    if (!complete) throw new Error("The change was too large to apply in one go. Ask for it one section at a time.");
+    const draft = { ...approval, artifact: { ...art, html: complete } };
     await checkRevision(draft);
     const html = (draft.artifact as { html: string }).html;
     return (await repo.updateApproval(approval.id, {

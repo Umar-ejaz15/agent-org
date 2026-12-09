@@ -195,7 +195,7 @@ export interface HiringPlan {
 }
 
 export type DeliverableArtifact =
-  | { kind: "website"; html?: string; hasHtml?: boolean; deployUrl?: string | null; deployedAt?: string | null }
+  | { kind: "website"; html?: string; hasHtml?: boolean; deployUrl?: string | null; deployedAt?: string | null; direction?: string }
   | { kind: "design"; variants: DesignVariant[] }
   | { kind: "hiring"; plan: HiringPlan }
   /** Tables the Analytics team computed, ready to export to a spreadsheet. */
