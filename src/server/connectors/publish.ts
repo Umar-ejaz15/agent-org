@@ -1,5 +1,6 @@
 import crypto from "node:crypto";
 import { assertSafePublicHttpUrl } from "@/server/security/url-guard";
+import { isCloudinaryConfigured, uploadPngBuffer } from "@/server/media/cloudinary";
 import type { ApprovalItem, ApprovalPlatform, Connector, ConnectorPlatform } from "@/types/domain";
 
 export interface ConnectorPublishResult {
@@ -24,6 +25,9 @@ export function getConfiguredEnvConnectors(): ConnectorPlatform[] {
   if (process.env.META_PAGE_ACCESS_TOKEN && process.env.META_INSTAGRAM_ACCOUNT_ID) configured.push("instagram");
   if (process.env.X_ACCESS_TOKEN) configured.push("x");
   if (process.env.WHATSAPP_ACCESS_TOKEN && process.env.WHATSAPP_PHONE_NUMBER_ID) configured.push("whatsapp");
+  if (process.env.ZERNIO_API_KEY?.trim()) {
+    for (const p of ["linkedin", "facebook", "instagram", "x"] as const) if (!configured.includes(p)) configured.push(p);
+  }
   if (process.env.UNIFIED_WEBHOOK_URL) configured.push("webhook");
   if (process.env.SERPER_API_KEY) configured.push("serper");
   if (process.env.APOLLO_API_KEY) configured.push("apollo");
@@ -41,6 +45,112 @@ function resolveCred(connector: Connector | null, configKey: string, envKey: str
 function formatFullCopy(approval: ApprovalItem): string {
   const tags = approval.hashtags?.length ? `\n\n${approval.hashtags.join(" ")}` : "";
   return `${approval.content.trim()}${tags}`;
+}
+
+// ============================================================================
+// Zernio: one API key posts to LinkedIn, Facebook, Instagram, X, Threads and more.
+// Accounts are connected by normal sign in on zernio.com, so no developer app review is needed.
+// Used for any platform that has no direct token of its own.
+// ============================================================================
+const ZERNIO_API = "https://zernio.com/api/v1";
+const ZERNIO_PLATFORM: Partial<Record<string, string>> = {
+  linkedin: "linkedin",
+  facebook: "facebook",
+  instagram: "instagram",
+  x: "twitter",
+};
+
+function zernioKey(connector: Connector | null): string {
+  return resolveCred(connector, "zernioApiKey", "ZERNIO_API_KEY");
+}
+
+function hasDirectCreds(platform: string, connector: Connector | null): boolean {
+  if (platform === "linkedin") return Boolean(resolveCred(connector, "accessToken", "LINKEDIN_ACCESS_TOKEN") && resolveCred(connector, "authorUrn", "LINKEDIN_AUTHOR_URN"));
+  if (platform === "facebook") return Boolean(resolveCred(connector, "accessToken", "META_PAGE_ACCESS_TOKEN") && resolveCred(connector, "pageId", "META_FACEBOOK_PAGE_ID"));
+  if (platform === "instagram") return Boolean(resolveCred(connector, "accessToken", "META_PAGE_ACCESS_TOKEN") && resolveCred(connector, "igUserId", "META_INSTAGRAM_ACCOUNT_ID"));
+  if (platform === "x") return Boolean(resolveCred(connector, "accessToken", "X_ACCESS_TOKEN"));
+  return false;
+}
+
+function useZernio(platform: string, connector: Connector | null): boolean {
+  return Boolean(ZERNIO_PLATFORM[platform] && zernioKey(connector) && !hasDirectCreds(platform, connector));
+}
+
+type ZernioAccount = { _id?: string; id?: string; platform?: string; isActive?: boolean; username?: string; displayName?: string; name?: string };
+
+async function zernioAccount(key: string, platform: string): Promise<ZernioAccount | null> {
+  const res = await fetch(`${ZERNIO_API}/accounts`, {
+    headers: { Authorization: `Bearer ${key}` },
+    signal: AbortSignal.timeout(10000),
+  });
+  if (!res.ok) throw new Error(`Zernio returned HTTP ${res.status} listing accounts. Check the Zernio API key.`);
+  const data = (await res.json()) as ZernioAccount[] | { accounts?: ZernioAccount[]; data?: ZernioAccount[] };
+  const list = Array.isArray(data) ? data : data.accounts ?? data.data ?? [];
+  return list.find((a) => a.platform === platform && a.isActive !== false) ?? list.find((a) => a.platform === platform) ?? null;
+}
+
+async function zernioTest(connector: Connector | null, platform: string): Promise<ConnectorTestResult> {
+  const target = ZERNIO_PLATFORM[platform]!;
+  const acc = await zernioAccount(zernioKey(connector), target);
+  if (!acc) {
+    return { ok: false, mode: "live", message: `Zernio is connected, but no ${platform === "x" ? "X" : platform} account is linked there yet. Connect it on zernio.com, then test again.` };
+  }
+  const label = acc.username ? `@${acc.username.replace(/^@/, "")}` : acc.displayName || acc.name || "account";
+  return { ok: true, mode: "live", message: `Connected live to ${platform === "x" ? "X" : platform} as ${label} through Zernio.`, accountLabel: label };
+}
+
+async function zernioPublish(params: {
+  approval: ApprovalItem;
+  connector: Connector | null;
+  imageBuffer?: Buffer | null;
+  text: string;
+}): Promise<ConnectorPublishResult> {
+  const { approval, connector, imageBuffer, text } = params;
+  const key = zernioKey(connector);
+  const target = ZERNIO_PLATFORM[approval.platform]!;
+  const acc = await zernioAccount(key, target);
+  const accountId = acc?._id || acc?.id;
+  if (!accountId) throw new Error(`No ${target} account is linked in Zernio. Connect it on zernio.com first.`);
+
+  // Zernio needs a public image URL: upload the Design PNG to Cloudinary, or use the card image already hosted.
+  let imageUrl = "";
+  if (imageBuffer && isCloudinaryConfigured()) {
+    imageUrl = await uploadPngBuffer(imageBuffer, "social", `${approval.id}-${Date.now()}`).catch(() => "");
+  }
+  if (!imageUrl && approval.visualCardData?.imageUrl && /^https:\/\//i.test(approval.visualCardData.imageUrl)) {
+    imageUrl = approval.visualCardData.imageUrl;
+  }
+  if (target === "instagram" && !imageUrl) {
+    throw new Error("Instagram needs an image. Attach a Design to this post (and make sure Cloudinary is configured) before publishing.");
+  }
+
+  const res = await fetch(`${ZERNIO_API}/posts`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      content: target === "twitter" ? text.slice(0, 280) : text,
+      platforms: [{ platform: target, accountId }],
+      ...(imageUrl ? { mediaItems: [{ url: imageUrl, type: "image" }] } : {}),
+      publishNow: true,
+    }),
+    signal: AbortSignal.timeout(60000),
+  });
+  if (!res.ok) {
+    const body = await res.text().catch(() => "");
+    throw new Error(`Zernio ${res.status}: ${body.slice(0, 220)}`);
+  }
+  const data = (await res.json()) as {
+    post?: { _id?: string; id?: string; platforms?: Array<{ platformPostUrl?: string; platformPostId?: string; status?: string; error?: string }> };
+  };
+  const p = data.post?.platforms?.[0];
+  if (p?.status === "failed") throw new Error(`Zernio could not publish: ${p.error || "unknown error"}`);
+  return {
+    success: true,
+    mode: "live",
+    externalId: p?.platformPostId || data.post?._id || data.post?.id || null,
+    externalUrl: p?.platformPostUrl || null,
+    message: `Published LIVE to ${approval.platform === "x" ? "X" : approval.platform} through Zernio${imageUrl ? " with your image attached" : ""}.`,
+  };
 }
 
 export async function testConnectorConnection(connector: Connector): Promise<ConnectorTestResult> {
@@ -133,6 +243,8 @@ export async function testConnectorConnection(connector: Connector): Promise<Con
   }
 
   try {
+    if (useZernio(platform, connector)) return await zernioTest(connector, platform);
+
     if (platform === "linkedin") {
       const token = resolveCred(connector, "accessToken", "LINKEDIN_ACCESS_TOKEN");
       if (!token) return { ok: false, mode: "live", message: "Missing LinkedIn Access Token." };
@@ -285,6 +397,8 @@ export async function publishViaConnector(params: {
   }
 
   try {
+    if (useZernio(platform, connector)) return await zernioPublish({ approval, connector, imageBuffer, text: fullText });
+
     if (platform === "linkedin") {
       const token = resolveCred(connector, "accessToken", "LINKEDIN_ACCESS_TOKEN");
       const authorUrn = resolveCred(connector, "authorUrn", "LINKEDIN_AUTHOR_URN");
