@@ -856,6 +856,141 @@ export async function enrichWebsiteContact(rawUrl: string): Promise<{
   }
 }
 
+// ----------------------------------------------------------------------------
+// Zero-key local business discovery: Photon (OpenStreetMap search) + OSM contact tags
+// ----------------------------------------------------------------------------
+type PhotonFeature = {
+  properties: {
+    osm_id?: number;
+    osm_type?: string;
+    osm_key?: string;
+    osm_value?: string;
+    name?: string;
+    street?: string;
+    housenumber?: string;
+    district?: string;
+    city?: string;
+    state?: string;
+    country?: string;
+    extent?: number[];
+  };
+  geometry?: { coordinates?: number[] };
+};
+
+const PHOTON_SKIP_KEYS = new Set(["place", "highway", "boundary", "landuse", "natural", "waterway", "railway", "building"]);
+
+async function photonSearch(q: string, extra: string, limit: number): Promise<PhotonFeature[]> {
+  try {
+    const res = await fetch(`https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&limit=${limit}&lang=en${extra}`, {
+      headers: { "User-Agent": APP_UA },
+      signal: AbortSignal.timeout(8000),
+    });
+    if (!res.ok) return [];
+    const data = (await res.json()) as { features?: PhotonFeature[] };
+    return data.features ?? [];
+  } catch {
+    return [];
+  }
+}
+
+/** The bounding box of a city or country, as Photon's bbox parameter (minLon,minLat,maxLon,maxLat). */
+async function photonAreaBox(location: string): Promise<string> {
+  if (!location.trim()) return "";
+  const [place] = await photonSearch(location, "&osm_tag=place", 1);
+  if (!place) return "";
+  const e = place.properties.extent;
+  if (e && e.length === 4) {
+    return `&bbox=${Math.min(e[0], e[2])},${Math.min(e[1], e[3])},${Math.max(e[0], e[2])},${Math.max(e[1], e[3])}`;
+  }
+  const c = place.geometry?.coordinates;
+  if (c && c.length === 2) return `&bbox=${c[0] - 0.25},${c[1] - 0.25},${c[0] + 0.25},${c[1] + 0.25}`;
+  return "";
+}
+
+/** Reads website, phone and email tags for OSM objects in batches from the public OSM API. */
+async function osmContactTags(items: Array<{ type: string; id: number }>): Promise<Map<string, Record<string, string>>> {
+  const out = new Map<string, Record<string, string>>();
+  const groups: Record<string, number[]> = { node: [], way: [], relation: [] };
+  for (const it of items) groups[it.type]?.push(it.id);
+  await Promise.all(
+    Object.entries(groups)
+      .filter(([, ids]) => ids.length)
+      .map(async ([type, ids]) => {
+        try {
+          const res = await fetch(`https://api.openstreetmap.org/api/0.6/${type}s.json?${type}s=${ids.join(",")}`, {
+            headers: { "User-Agent": APP_UA },
+            signal: AbortSignal.timeout(8000),
+          });
+          if (!res.ok) return;
+          const data = (await res.json()) as { elements?: Array<{ type: string; id: number; tags?: Record<string, string> }> };
+          for (const el of data.elements ?? []) out.set(`${el.type}/${el.id}`, el.tags ?? {});
+        } catch {
+          /* contact tags are a bonus; the lead still stands without them */
+        }
+      })
+  );
+  return out;
+}
+
+async function discoverPhotonBusinesses(industry: string, location: string, keywords: string, want: number): Promise<LeadRecord[]> {
+  const box = await photonAreaBox(location);
+  const base = industry.trim();
+  const singular = base.replace(/ies\b/i, "y").replace(/(?<![s])s\b/i, "");
+  const queries = Array.from(new Set([base, singular, keywords.trim() ? `${keywords.trim()} ${singular}` : ""].filter(Boolean)));
+
+  const typeName: Record<string, string> = { N: "node", W: "way", R: "relation" };
+  const found = new Map<string, PhotonFeature>();
+  const batches = await Promise.all(queries.map((q) => photonSearch(location && !box ? `${q} ${location}` : q, box, 20)));
+  for (const f of batches.flat()) {
+    const p = f.properties;
+    if (!p.name || !p.osm_id || !p.osm_type || PHOTON_SKIP_KEYS.has(p.osm_key || "")) continue;
+    const key = `${typeName[p.osm_type] ?? "node"}/${p.osm_id}`;
+    if (!found.has(key)) found.set(key, f);
+  }
+  const picked = [...found.entries()].slice(0, Math.max(want, 10));
+  const tags = await osmContactTags(picked.map(([k]) => ({ type: k.split("/")[0], id: Number(k.split("/")[1]) })));
+
+  return picked.map(([key, f]) => {
+    const p = f.properties;
+    const t = tags.get(key) ?? {};
+    const rawSite = (t.website || t["contact:website"] || t.url || "").trim();
+    const website = rawSite ? (/^https?:\/\//i.test(rawSite) ? rawSite : `https://${rawSite}`) : "";
+    const email = (t.email || t["contact:email"] || "").trim();
+    const phone = (t.phone || t["contact:phone"] || t["contact:mobile"] || "").trim();
+    const socials = [t["contact:facebook"], t["contact:instagram"], t.facebook, t.instagram]
+      .filter((s): s is string => Boolean(s && /^https?:\/\//i.test(s)));
+    const linkedin = (t["contact:linkedin"] || "").trim();
+    let fitScore = 70;
+    if (website) fitScore += 8;
+    if (phone) fitScore += 6;
+    if (email) fitScore += 6;
+    const place = [p.street ? `${p.housenumber ? `${p.housenumber} ` : ""}${p.street}` : "", p.district, p.city, p.state, p.country]
+      .filter(Boolean)
+      .join(", ");
+    return {
+      id: `lead_photon_${key.replace("/", "_")}`,
+      companyName: p.name!.split(/\s+\|\s+/)[0].trim().slice(0, 80),
+      contactName: "",
+      roleTitle: "Owner / Manager",
+      industry: p.osm_value && p.osm_value !== "yes" ? p.osm_value.replace(/_/g, " ") : industry,
+      location: place || location || "",
+      website,
+      email,
+      phone,
+      linkedinUrl: /^https?:\/\//i.test(linkedin) ? linkedin : "",
+      socialUrls: socials,
+      description: `${p.name}${place ? `, ${place}` : ""}`.slice(0, 220),
+      fitScore,
+      priority: fitScore >= 84 ? "Hot" : fitScore >= 76 ? "Warm" : "Research",
+      buyingSignal: `Active ${industry} business listed on OpenStreetMap${location ? ` in ${location}` : ""}${website ? " with a live website" : ""}.`,
+      outreachAngle: "",
+      source: "OpenStreetMap",
+      sourceUrl: `https://www.openstreetmap.org/${key}`,
+      verified: true,
+    } satisfies LeadRecord;
+  });
+}
+
 export async function generateLeadsLive(params: {
   industry: string;
   location: string;
@@ -980,6 +1115,17 @@ export async function generateLeadsLive(params: {
           verified: true,
         });
       }
+    }
+  }
+
+  // 3a. Zero-key local business discovery inside the target city: Photon + OpenStreetMap contact tags.
+  if (leads.length < limit) {
+    try {
+      const local = await discoverPhotonBusinesses(params.industry, params.location, params.keywords, limit - leads.length + 6);
+      if (local.length) sourcesUsed.add("OpenStreetMap (Photon)");
+      for (const l of local) pushLead(l);
+    } catch (e) {
+      console.warn("[leads] Photon failed:", e);
     }
   }
 

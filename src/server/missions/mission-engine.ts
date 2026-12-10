@@ -1663,12 +1663,16 @@ interface DesignBrief {
 }
 
 const DESIGN_STYLE = [
-  `STUDIO DESIGN DIRECTION (Agency-Grade Flat Editorial & Swiss Graphic Design):`,
-  `- Aesthetic: Modern agency studio output (Pentagram / Swiss International / Kinfolk / Linear print precision). Crisp solid flat backgrounds (warm off-white paper, pure white, deep architectural charcoal, or refined muted stone), strong ink typography, and ONE disciplined accent color.`,
-  `- Composition: Strict invisible grid, 30%+ intentional negative space, decisive focal hierarchy (Display Headline -> Supporting Line -> Kicker/CTA), outer margins >= 7% of canvas width, hairline structural dividers (1px to 2px), crisp geometric frames.`,
-  `- Photography: When a verified base64 photo is provided, frame it cleanly inside a rectangular or rounded <clipPath> panel paired with a crisp solid editorial typography panel (split or asymmetric layout). NEVER stretch photos or place unreadable text directly over busy image areas without a solid opaque caption panel.`,
-  `- STRICTLY FORBIDDEN: NEVER use linearGradient, radialGradient, conic-gradient, glow effects, neon shadows, glassmorphism, cluttered pill grids, generic clipart, emojis, or letter-spaced ALL CAPS clutter.`,
-  `- Copy rules: Zero em dashes, zero en dashes, zero hyphens joining clauses, zero quote marks, zero invented prices/discounts/stats.`,
+  `DESIGN DIRECTION: bold, scroll stopping studio work, the kind a top agency posts on Behance or Instagram. Flat solid colour only.`,
+  `- IMPACT FIRST: the design must read in under 2 seconds from across a room. One idea, one oversized headline, one supporting line, one CTA. 25 words on the canvas at most.`,
+  `- SCALE: the headline is HUGE. It fills 35% to 60% of the canvas width-wise and is set at 9% to 16% of the canvas width in font size. Use extreme scale contrast: giant headline, small quiet labels. Never a page of evenly sized small text.`,
+  `- COLOUR: commit to a confident palette. Use at least one large full bleed or half bleed field of saturated colour (for example tomato #ff5a1f, cobalt #1b3cff, deep forest #14231c, marigold #f2b134, ink navy #1b2a6b, lime #c8f560, plum #4a1d3f, coral #ff6f61) against ink or cream. Pick colours that suit the brand and topic. Two or three colours plus ink and paper. Pale beige on beige is not allowed.`,
+  `- SHAPE AND FORM: build the image from big bold vector forms: giant circles and half circles, overlapping blocks, arches, thick stripes, a large simple illustration of the product or subject drawn with paths (cup, bag, phone, shoe, building, leaf, etc). Shapes may bleed off the canvas edge and overlap the type for depth.`,
+  `- LAYOUT: asymmetric and confident. Type can run edge to edge, stack tightly (line height 0.9 to 1.0 for display), or sit inside a colour block. Keep a clear reading order: headline, then the visual, then the subheadline and CTA. Outer margin at least 6% of the width.`,
+  `- TYPE: one display face used big (Archivo Black, Oswald, DM Serif Display, Playfair Display or Bricolage Grotesque 800) paired with Inter for small text. An italic serif accent word in the accent colour is welcome.`,
+  `- CTA: a solid pill or bar with strong contrast, never a hairline text link.`,
+  `- STRICTLY FORBIDDEN: gradients of any kind, glow, neon shadows, glassmorphism, emojis, clipart. Also forbidden: mock dashboards, charts, tables, app screenshots, ticket or form wireframes, rows of tiny labels, hairline boxes full of small text, and timid layouts with a small headline floating in empty space.`,
+  `- Copy rules: zero em dashes, zero en dashes, zero hyphens joining clauses, zero quote marks, zero invented prices, discounts or stats.`,
 ].join("\n");
 
 const FONT_TABLE = DESIGN_FONTS.map(
@@ -1680,7 +1684,7 @@ function drawingRules(format: DesignFormat, hasPhoto: boolean): string {
   return [
     `CANVAS: ${format}, exactly ${width} x ${height} pixels. Root element: <svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">. Start with a full-bleed solid <rect width="${width}" height="${height}" fill="..."/>.`,
     `TYPEFACES (use exact font-family names):\n${FONT_TABLE}`,
-    `TYPOGRAPHY MATH: SVG never auto-wraps text. Break lines explicitly with one <text> or <tspan x="..." dy="..."> per line. Estimate line width = chars * fontSize * charWidth and keep every character strictly inside >= ${Math.round(width * 0.07)}px margins on all four sides. Line height: 1.08x for display headlines, 1.35x for body. Minimum font size: ${Math.round(width * 0.023)}px.`,
+    `TYPOGRAPHY MATH: SVG never auto-wraps text. Break lines explicitly with one <text> or <tspan x="..." dy="..."> per line. Estimate line width = chars * fontSize * charWidth and keep every character strictly inside >= ${Math.round(width * 0.07)}px margins on all four sides. Line height: 0.95x to 1.05x for display headlines, 1.35x for body. Headline font size at least ${Math.round(width * 0.09)}px. Minimum font size for any text: ${Math.round(width * 0.026)}px.`,
     `ELEMENTS ALLOWED: rect, circle, ellipse, line, polyline, polygon, path, g, defs, clipPath, text, tspan${hasPhoto ? ', and ONE <image href="__PHOTO_DATA_URI__" x="..." y="..." width="..." height="..." preserveAspectRatio="xMidYMid slice" clip-path="url(#photoClip)"/> when framing the real sourced photograph' : ""}.`,
     `STRICTLY FORBIDDEN IN SVG: NO linearGradient, NO radialGradient, NO filter, NO external http URLs, NO scripts, NO emojis.`,
     `Return ONLY the complete SVG from <svg to </svg>.`,
@@ -1803,7 +1807,8 @@ async function designInStages(params: {
         ? `REAL VERIFIED PHOTO AVAILABLE: You have 1 verified editorial photograph ready to embed! Set "usePhoto": true on 2 of the 5 concepts (designing clean split-screen or framed editorial photo layouts with solid opaque typography zones) and "usePhoto": false on 3 concepts (pure Swiss typographic & architectural print layouts).`
         : `Set "usePhoto": false on all 5 concepts and craft 5 genuinely distinct Swiss / editorial typographic & geometric vector compositions.`,
       `Formats: square (1080x1080), poster (1080x1350), story (1080x1920), banner (1500x500). If the owner asked for one specific format (e.g. poster, story, banner, square), use that format for all 5; otherwise include square, poster, story, and banner.`,
-      `Colors: SOLID FLAT hex colors only (zero gradients) with high WCAG contrast (>= 4.5:1).`,
+      `Colors: SOLID FLAT hex colors only (zero gradients) with high WCAG contrast (>= 4.5:1). The background must be a bold, saturated or deep colour on at least 3 of the 5 concepts.`,
+      `Give each concept a DIFFERENT art direction from this list: 1) Giant type: one or two words fill the canvas, colour block behind. 2) Bold shape: one huge circle or arch with the subject drawn inside it. 3) Colour split: canvas split into two saturated fields with type crossing the split. 4) Illustrated hero: a large flat vector illustration of the product or subject with a short punchy headline. 5) Dark premium: deep ink or forest background, oversized serif headline, one bright accent. Describe the big visual element exactly in "idea".`,
       `Return ONLY JSON: {"concepts": [{"format": "poster", "usePhoto": true, "idea": "2 sentences describing exact grid, placement, and focal point", "headline": "max 8 words", "emphasis": "1 to 3 words from headline", "subheadline": "max 15 words", "note": "short annotation or empty", "cta": "max 4 words", "statValue": "", "statLabel": "", "background": "#hex", "ink": "#hex", "accent": "#hex", "headlineFont": "font", "bodyFont": "font"}]}`,
     ].join("\n"),
     2600,
@@ -1854,7 +1859,7 @@ async function designInStages(params: {
           DESIGN_STYLE,
           `BRIEF: ${JSON.stringify({ topic: brief.topic, message: brief.message, reader: brief.reader, tone: brief.tone, facts: brief.facts })}`,
           `CONCEPT TO COMPOSE: ${JSON.stringify(c)}`,
-          `TASK: Compose this concept as a crisp, agency-quality flat SVG graphic. Sign subtly with "${company.name}" in the header/footer rule. ZERO gradients anywhere.`,
+          `TASK: Compose this concept as a bold, scroll stopping, agency-quality flat SVG graphic. Build the big colour field and the large visual shape or illustration first, then set the HUGE headline, then the small supporting text and a solid CTA pill. Sign small with "${company.name}" in a corner. ZERO gradients anywhere.`,
           c.usePhoto
             ? `PHOTO PLACEMENT: Place <image href="__PHOTO_DATA_URI__" ... preserveAspectRatio="xMidYMid slice" clip-path="url(#photoClip)"/> inside a clean solid-framed visual zone covering ~40-50% of the canvas, keeping all typography on the crisp solid background zone for 100% contrast.`
             : "",
@@ -1895,7 +1900,7 @@ async function designInStages(params: {
           `BRIEF: ${JSON.stringify(brief)}`,
           `OWNER REQUEST: ${objective}`,
           `RENDERED DESIGNS:\n${drawn.map((d, i) => `${i + 1}. ${d.concept.format}: ${d.concept.idea}`).join("\n")}`,
-          `TASK: Inspect every rendered design with senior agency rigor. Check: on-topic relevance, 2-second focal clarity, zero text clipping or overlap, contrast >= 4.5:1, generous breathing room, zero gradients, and commercial polish.`,
+          `TASK: Inspect every rendered design with senior agency rigor. Check: would it stop a scroll, on-topic relevance, 2-second focal clarity, a HUGE headline, a bold colour field, a big visual shape or illustration, zero text clipping or overlap, contrast >= 4.5:1, zero gradients, and commercial polish. Score 5 or less for anything pale, timid, text heavy, with a small headline, or that looks like a dashboard, chart, table or app wireframe, and give fixes that make it bolder.`,
           `Keep the best FOUR. For any kept design under 8/10, give exact concrete pixel-level fixes.`,
           `Return ONLY JSON: {"scores": [{"option": 1, "score": 8}], "keep": [1, 2, 3, 4], "fixes": [{"option": 1, "changes": ["..."]}], "verdict": "one crisp sentence explaining the creative direction of these four options"}`,
         ].join("\n"),
