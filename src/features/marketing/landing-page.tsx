@@ -116,16 +116,16 @@ export function LandingPage({ signedIn }: { signedIn: boolean }) {
         {/* Product strip, like a row of screens */}
         <div className="relative mx-auto flex max-w-[1240px] items-center justify-center gap-4 px-4 pb-20" aria-hidden>
           <div className="hidden w-[150px] -rotate-[4deg] overflow-hidden rounded-2xl border border-white bg-white md:block">
-            <Image src="/landing/design-1.webp" alt="" width={506} height={900} className="h-auto w-full" />
+            <Image src="/landing/design-1-v2.webp" alt="" width={1080} height={1920} className="h-auto w-full" />
           </div>
           <div className="w-[min(560px,92vw)] overflow-hidden rounded-[20px] border border-white bg-white">
-            <Image src="/landing/website.webp" alt="" width={1440} height={900} className="h-auto w-full" priority />
+            <Image src="/landing/website-v2.webp" alt="" width={2880} height={1800} className="h-auto w-full" priority />
           </div>
           <div className="hidden w-[230px] overflow-hidden rounded-[20px] border border-white bg-white lg:block">
-            <Image src="/landing/design-3.webp" alt="" width={720} height={900} className="h-auto w-full" />
+            <Image src="/landing/design-3-v2.webp" alt="" width={1440} height={1800} className="h-auto w-full" />
           </div>
           <div className="hidden w-[170px] rotate-[3deg] overflow-hidden rounded-2xl border border-white bg-white md:block">
-            <Image src="/landing/design-0.webp" alt="" width={900} height={900} className="h-auto w-full" />
+            <Image src="/landing/design-0-v2.webp" alt="" width={1800} height={1800} className="h-auto w-full" />
           </div>
         </div>
       </div>

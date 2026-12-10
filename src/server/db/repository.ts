@@ -557,12 +557,12 @@ export const repo = {
     };
     // "pro" now means your own DeepSeek key for every department.
     const proMap: Partial<Record<DepartmentId, string>> = {
-      executive: "deepseek:deepseek-flash",
-      research: "deepseek:deepseek-flash",
-      design: "deepseek:deepseek-flash",
-      development: "deepseek:deepseek-flash",
-      social_media: "deepseek:deepseek-flash",
-      hr: "deepseek:deepseek-flash",
+      executive: "deepseek:deepseek-v4-pro",
+      research: "deepseek:deepseek-v4-pro",
+      design: "deepseek:deepseek-v4-pro",
+      development: "deepseek:deepseek-v4-pro",
+      social_media: "deepseek:deepseek-v4-pro",
+      hr: "deepseek:deepseek-v4-pro",
     };
 
     const targetMap = preset === "free" ? freeMap : proMap;
@@ -570,13 +570,13 @@ export const repo = {
     const companyAgents = snap.agents.filter((a) => a.companyId === companyId);
 
     for (const ag of companyAgents) {
-      const primaryModel = targetMap[ag.department] ?? (preset === "free" ? "nvidia/nemotron-3-ultra-550b-a55b:free" : "deepseek:deepseek-flash");
+      const primaryModel = targetMap[ag.department] ?? (preset === "free" ? "nvidia/nemotron-3-ultra-550b-a55b:free" : "deepseek:deepseek-v4-pro");
       await this.updateAgent(ag.id, {
         primaryModel,
         fallbackModels:
           preset === "free"
             ? ["openrouter/free", "deepseek:deepseek-flash"]
-            : ["nvidia/nemotron-3.5-lightning:free", "openrouter/free"],
+            : ["deepseek:deepseek-flash", "nvidia/nemotron-3.5-lightning:free", "openrouter/free"],
       });
     }
 

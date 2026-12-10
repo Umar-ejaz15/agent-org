@@ -297,7 +297,7 @@ export async function callOpenRouter(params: {
   images?: string[];
   /** Let the model reason at length before answering. Slower, better for judgement work. */
   think?: boolean;
-  /** Use the paid reasoning model (DeepSeek V4 Pro) for this call, falling back to Flash, then free models. */
+  /** Kept for callers; every text call now uses DeepSeek V4 Pro first, falling back to Flash, then free models. */
   deep?: boolean;
   sandboxGenerator: () => string;
 }): Promise<OpenRouterCompletionResult> {
@@ -342,8 +342,9 @@ export async function callOpenRouter(params: {
   const runDeepSeek = () => (isDeepSeekConfigured() ? callDeepSeek(deepseekModel, req) : null);
   const runDeep = () => (isDeepSeekConfigured() ? callDeepSeek(DEEP_DEEPSEEK_MODEL, req) : null);
   const runFree = () => (isOpenRouterConfigured() ? callOpenRouterFree(freeModels, req) : null);
+  // Every text call runs on DeepSeek V4 Pro first, then Flash, then the free models.
   // Pro cannot read images, so a call that carries pictures stays on Flash.
-  const order = params.deep && !params.images?.length
+  const order = !params.images?.length
     ? [runDeep, runDeepSeek, runFree]
     : isDeepSeekModel(primary)
     ? [runDeepSeek, runFree]
