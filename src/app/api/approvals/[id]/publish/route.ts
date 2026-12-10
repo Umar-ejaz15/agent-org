@@ -3,8 +3,9 @@ import { repo } from "@/server/db/repository";
 import { publishPost } from "@/server/approvals/publish-post";
 import { deployToVercel, isVercelConfigured } from "@/server/deploy/vercel";
 import { forStream } from "@/server/missions/mission-engine";
+import { buildReactProject } from "@/server/deploy/react-project";
 
-export const maxDuration = 90;
+export const maxDuration = 180;
 
 export async function POST(
   _request: Request,
@@ -31,7 +32,18 @@ export async function POST(
         );
       }
       const company = await repo.getCompany(approval.companyId);
-      const { url } = await deployToVercel({ projectName: `${company?.slug ?? "site"}-site`, html: art.html });
+      const projectName = `${company?.slug ?? "site"}-site`;
+      // Every site goes out as a React (Vite) project that Vercel builds; the plain page is only a fallback.
+      let url: string;
+      let builtWith = "React (Vite)";
+      try {
+        const files = buildReactProject(art.html, projectName);
+        ({ url } = await deployToVercel({ projectName, files, framework: "vite" }));
+      } catch (reactError) {
+        console.error("[publish] React build failed, publishing the plain page", reactError);
+        builtWith = "HTML";
+        ({ url } = await deployToVercel({ projectName, html: art.html }));
+      }
       const now = new Date().toISOString();
       const log = await repo.createPublishLog({
         companyId: approval.companyId,
@@ -41,13 +53,13 @@ export async function POST(
         status: "success",
         externalId: null,
         externalUrl: url,
-        message: `Published to ${url}`,
+        message: `Published to ${url} (${builtWith})`,
       });
       const updated = await repo.updateApproval(approval.id, {
         status: "published",
         publishedUrl: url,
         publishedAt: now,
-        publishResponse: `Live on Vercel at ${url}`,
+        publishResponse: `Live on Vercel at ${url} (${builtWith})`,
         artifact: { ...art, deployUrl: url, deployedAt: now },
       });
       return NextResponse.json({
