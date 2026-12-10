@@ -1,7 +1,7 @@
 "use client";
 
-import { useState } from "react";
-import { BookOpen, FlaskConical, Loader2, Settings2 } from "lucide-react";
+import { useEffect, useState } from "react";
+import { BookOpen, FlaskConical, Link2, Loader2, Settings2 } from "lucide-react";
 import { BrandIcon } from "@/components/ui/brand-icon";
 import { Dialog, DialogHeader } from "@/components/ui/dialog";
 import { Notice } from "@/components/ui/notice";
@@ -12,6 +12,17 @@ import { cx, plain } from "@/lib/utils";
 import type { Company, Connector, ConnectorPlatform } from "@/types/domain";
 
 const DATA_CONNECTOR_PLATFORMS = new Set<ConnectorPlatform>(["serper", "apollo", "pexels", "github_token"]);
+/** Platforms a company can connect in one click (sign in with the platform, handled through Zernio). */
+const ONE_CLICK_PLATFORMS = new Set<ConnectorPlatform>(["linkedin", "facebook", "instagram", "x"]);
+const SOCIAL_NOTICE: Record<string, { ok: boolean; text: (p: string) => string }> = {
+  connected: { ok: true, text: (p) => `${p} is connected. Posts you approve will publish to it live.` },
+  declined: { ok: false, text: (p) => `${p} was not connected. The sign in was cancelled or permission was not given.` },
+  expired: { ok: false, text: (p) => `The ${p} sign in expired. Please press Connect again.` },
+  failed: { ok: false, text: (p) => `${p} could not be connected. Please try again in a moment.` },
+  not_set_up: { ok: false, text: () => "One click social connections are not switched on yet. The app owner needs to add ZERNIO_API_KEY." },
+  unsupported: { ok: false, text: (p) => `${p} cannot be connected in one click yet.` },
+};
+const PLATFORM_LABEL: Record<string, string> = { linkedin: "LinkedIn", facebook: "Facebook", instagram: "Instagram", x: "X" };
 
 const CONNECTOR_FIELDS: Record<
   ConnectorPlatform,
@@ -187,6 +198,18 @@ export function ChannelsView({
   const [testingId, setTestingId] = useState<string | null>(null);
   const [results, setResults] = useState<Record<string, { ok: boolean; message: string }>>({});
   const [showGuide, setShowGuide] = useState(false);
+  const [socialNotice, setSocialNotice] = useState<{ ok: boolean; message: string } | null>(null);
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const result = params.get("social");
+    if (!result || !SOCIAL_NOTICE[result]) return;
+    const label = PLATFORM_LABEL[params.get("platform") ?? ""] ?? "Your account";
+    setSocialNotice({ ok: SOCIAL_NOTICE[result].ok, message: SOCIAL_NOTICE[result].text(label) });
+    params.delete("social");
+    params.delete("platform");
+    window.history.replaceState(null, "", `${window.location.pathname}${params.toString() ? `?${params}` : ""}`);
+  }, []);
 
   function openConfig(conn: Connector) {
     setConfiguring(conn);
@@ -249,6 +272,14 @@ export function ChannelsView({
   const liveCount = connectors.filter((c) => c.status === "connected_live").length;
 
   const renderList = (list: Connector[]) => (
+    <>
+    {socialNotice && list.some((c) => ONE_CLICK_PLATFORMS.has(c.platform)) ? (
+      <div className="mb-3">
+        <Notice tone={socialNotice.ok ? "ok" : "err"} onDismiss={() => setSocialNotice(null)}>
+          {socialNotice.message}
+        </Notice>
+      </div>
+    ) : null}
     <ul className="card">
       {list.map((conn) => {
         const meta = CONNECTOR_FIELDS[conn.platform];
@@ -276,6 +307,15 @@ export function ChannelsView({
                 <p className="text-[12px] text-ink-3">{state.hint}</p>
               </div>
               <div className="flex gap-2 pl-14 md:pl-0">
+                {ONE_CLICK_PLATFORMS.has(conn.platform) ? (
+                  <a
+                    href={`/api/social/connect?companyId=${encodeURIComponent(company.id)}&platform=${conn.platform}`}
+                    className="btn btn-primary"
+                  >
+                    <Link2 className="h-4 w-4" />
+                    {conn.status === "connected_live" ? "Reconnect" : "Connect"}
+                  </a>
+                ) : null}
                 <button onClick={() => openConfig(conn)} className="btn btn-secondary">
                   <Settings2 className="h-4 w-4" />
                   Set up
@@ -299,6 +339,7 @@ export function ChannelsView({
         );
       })}
     </ul>
+    </>
   );
 
   return (

@@ -78,20 +78,63 @@ function useZernio(platform: string, connector: Connector | null): boolean {
 
 type ZernioAccount = { _id?: string; id?: string; platform?: string; isActive?: boolean; username?: string; displayName?: string; name?: string };
 
-async function zernioAccount(key: string, platform: string): Promise<ZernioAccount | null> {
-  const res = await fetch(`${ZERNIO_API}/accounts`, {
+async function zernioAccount(key: string, platform: string, connector?: Connector | null): Promise<ZernioAccount | null> {
+  const linkedId = connector?.config?.zernioAccountId?.trim();
+  const profileId = connector?.config?.zernioProfileId?.trim();
+  const res = await fetch(`${ZERNIO_API}/accounts${profileId ? `?profileId=${encodeURIComponent(profileId)}` : ""}`, {
     headers: { Authorization: `Bearer ${key}` },
     signal: AbortSignal.timeout(10000),
   });
   if (!res.ok) throw new Error(`Zernio returned HTTP ${res.status} listing accounts. Check the Zernio API key.`);
   const data = (await res.json()) as ZernioAccount[] | { accounts?: ZernioAccount[]; data?: ZernioAccount[] };
   const list = Array.isArray(data) ? data : data.accounts ?? data.data ?? [];
+  // The account this company connected inside Nizaam.ai always wins.
+  if (linkedId) return list.find((a) => (a._id || a.id) === linkedId) ?? null;
   return list.find((a) => a.platform === platform && a.isActive !== false) ?? list.find((a) => a.platform === platform) ?? null;
+}
+
+/** True when the app owner has set ZERNIO_API_KEY, so companies can connect their social accounts in one click. */
+export function zernioReady(): boolean {
+  return Boolean(process.env.ZERNIO_API_KEY?.trim());
+}
+
+export function zernioPlatform(platform: string): string | null {
+  return ZERNIO_PLATFORM[platform] ?? null;
+}
+
+/** Each Nizaam.ai company gets its own Zernio profile, so its social accounts never mix with another company's. */
+export async function zernioProfileId(company: { id: string; name: string }): Promise<string> {
+  const key = process.env.ZERNIO_API_KEY!.trim();
+  const res = await fetch(`${ZERNIO_API}/profiles`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ name: `${company.name} (${company.id.slice(-6)})`, externalId: company.id }),
+    signal: AbortSignal.timeout(10000),
+  });
+  const data = (await res.json().catch(() => ({}))) as { profile?: { _id?: string }; details?: { existingProfileId?: string } };
+  if (res.status === 409 && data.details?.existingProfileId) return data.details.existingProfileId;
+  if (!res.ok || !data.profile?._id) throw new Error(`Zernio could not create a profile (HTTP ${res.status}).`);
+  return data.profile._id;
+}
+
+/** The sign in link that lets a company connect its own LinkedIn, Facebook Page, Instagram or X account. */
+export async function zernioConnectUrl(profileId: string, platform: string, redirectUrl: string, brandName: string): Promise<string> {
+  const key = process.env.ZERNIO_API_KEY!.trim();
+  const target = ZERNIO_PLATFORM[platform];
+  if (!target) throw new Error(`${platform} cannot be connected through Zernio.`);
+  const qs = new URLSearchParams({ profileId, redirect_url: redirectUrl, brandName });
+  const res = await fetch(`${ZERNIO_API}/connect/${target}?${qs.toString()}`, {
+    headers: { Authorization: `Bearer ${key}` },
+    signal: AbortSignal.timeout(10000),
+  });
+  const data = (await res.json().catch(() => ({}))) as { authUrl?: string };
+  if (!res.ok || !data.authUrl) throw new Error(`Zernio could not start the ${platform} connection (HTTP ${res.status}).`);
+  return data.authUrl;
 }
 
 async function zernioTest(connector: Connector | null, platform: string): Promise<ConnectorTestResult> {
   const target = ZERNIO_PLATFORM[platform]!;
-  const acc = await zernioAccount(zernioKey(connector), target);
+  const acc = await zernioAccount(zernioKey(connector), target, connector);
   if (!acc) {
     return { ok: false, mode: "live", message: `Zernio is connected, but no ${platform === "x" ? "X" : platform} account is linked there yet. Connect it on zernio.com, then test again.` };
   }
@@ -108,7 +151,7 @@ async function zernioPublish(params: {
   const { approval, connector, imageBuffer, text } = params;
   const key = zernioKey(connector);
   const target = ZERNIO_PLATFORM[approval.platform]!;
-  const acc = await zernioAccount(key, target);
+  const acc = await zernioAccount(key, target, connector);
   const accountId = acc?._id || acc?.id;
   if (!accountId) throw new Error(`No ${target} account is linked in Zernio. Connect it on zernio.com first.`);
 
