@@ -3,6 +3,7 @@ import { repo } from "@/server/db/repository";
 import {
   buildCompanyContextBlock,
   callOpenRouter,
+  DEEP_DEEPSEEK_MODEL,
   DEFAULT_DEEPSEEK_MODEL,
   generateSandboxDepartmentOutput,
   isLiveAIConfigured,
@@ -12,6 +13,7 @@ import {
 import { documentsBlock, loadAttachments, type LoadedAttachments } from "@/server/storage/attachments";
 import { isStorageConfigured } from "@/server/storage/files";
 import sharp from "sharp";
+import { callOpenAiJson, isOpenAiQaConfigured } from "@/server/ai/openai-qa";
 import { PALETTE_NAMES, PALETTES } from "@/server/media/design-image";
 import { buildWebsite, reviseWebsite, SITE_DIRECTIONS, stripCssGradients } from "@/server/missions/website-builder";
 import { cleanSvg, DESIGN_FONTS, DESIGN_SIZES, renderSvg, type DesignFormat } from "@/server/media/svg-design";
@@ -1314,6 +1316,7 @@ export async function runMultiAgentMission(params: {
       await repo.saveMission(mission);
       onEvent?.({ type: "step_started", step: { ...check } });
 
+      const sentBackByTeam = new Map<DepartmentId, string[]>();
       const verdict = await runQaAudit({
         kind,
         approvals,
@@ -1323,7 +1326,25 @@ export async function runMultiAgentMission(params: {
         docs,
         qaAgent,
         forceSandbox,
+        onSendBack: (team, note) => {
+          const list = sentBackByTeam.get(team) ?? [];
+          list.push(note);
+          sentBackByTeam.set(team, list);
+        },
       });
+
+      // Show each hand-back from QA as its own step, so the owner sees who fixed what.
+      for (const [team, list] of sentBackByTeam) {
+        const maker = byDept.get(team) ?? agent;
+        const fix = newStep(missionId, maker, mission.steps.length + 1, `Fixing ${list.length} note(s) QA sent back`, "quality_check");
+        fix.agentName = `${TEAM_NAME[team]} (sent back by QA)`;
+        fix.department = team;
+        fix.status = "completed";
+        fix.outputMarkdown = [`### Sent back by QA`, ...list.map((l) => `- ${l}`), ``, `Fixed and returned to QA.`].join("\n");
+        mission.steps.push(fix);
+        onEvent?.({ type: "step_completed", step: { ...fix } });
+      }
+      if (sentBackByTeam.size) await repo.saveMission(mission);
 
       if (kind === "document") step.outputMarkdown = approvals[0]?.content ?? step.outputMarkdown;
       check.status = "completed";
@@ -1377,6 +1398,10 @@ async function runQaAudit(params: {
   docs: string;
   qaAgent: Agent;
   forceSandbox?: boolean;
+  /** Run the independent OpenAI review and send failing work back to the team that made it. On by default. */
+  reviewLoop?: boolean;
+  /** Called when QA sends a deliverable back, so the mission can show the hand-back. */
+  onSendBack?: (team: DepartmentId, note: string) => void;
 }): Promise<{ markdown: string; report: QaReport; completion?: OpenRouterCompletionResult }> {
   const { approvals, kind } = params;
   const checks: QaCheckItem[] = [];
@@ -1612,6 +1637,31 @@ async function runQaAudit(params: {
       : "Every factual claim matches approved sources.",
   });
 
+  // Phase C: independent review on OpenAI. Anything it flags goes back to Development, Design or Content to fix.
+  const sentBack: string[] = [];
+  let reviewScore: number | null = null;
+  if (params.reviewLoop !== false && !params.forceSandbox && isOpenAiQaConfigured()) {
+    const results = await Promise.all(
+      approvals.map((a) =>
+        crossReview(a, params).catch((error) => {
+          console.error("[qa] OpenAI review skipped:", error);
+          return null;
+        })
+      )
+    );
+    const scores: number[] = [];
+    for (const r of results) {
+      if (!r) continue;
+      if (typeof r.score === "number") scores.push(r.score);
+      for (const line of r.sentBack) {
+        sentBack.push(line.text);
+        params.onSendBack?.(line.team, line.text);
+      }
+      checks.push(r.check);
+    }
+    if (scores.length) reviewScore = Math.round(scores.reduce((x, y) => x + y, 0) / scores.length);
+  }
+
   const warnCount = checks.filter((c) => c.status === "warn").length;
   const report: QaReport = {
     passed: warnCount === 0,
@@ -1637,9 +1687,167 @@ async function runQaAudit(params: {
     ``,
     ...checks.map((c) => `- **${c.label}** [${c.status.toUpperCase()}]: ${c.detail}`),
     ...(fixed.length ? ["", "**Auto-remediated claims:**", ...fixed] : []),
+    ...(sentBack.length ? ["", "**Sent back to the makers and fixed:**", ...sentBack.map((l) => `- ${l}`)] : []),
+    ...(reviewScore !== null ? ["", `Independent reviewer score: ${reviewScore}/10.`] : []),
   ].join("\n");
 
   return { markdown, report, completion };
+}
+
+type ReviewIssue = { option?: number | null; severity?: string; team?: string; problem?: string; fix?: string };
+
+const REVIEW_SYSTEM = `You are QA, the last check before work reaches the business owner and goes public. You review work made by other teams: Development (websites), Design (posters and social graphics) and Content (posts, copy, documents). Be strict and concrete. Judge it as a demanding creative director and a careful editor would.
+Return JSON only: {"score": 1-10, "verdict": "pass" | "fix", "issues": [{"option": number or null, "severity": "high" | "medium" | "low", "team": "development" | "design" | "content", "problem": "what is wrong, specific", "fix": "exact instruction the team can act on"}]}
+Rules: "high" means it should not be published as is (broken layout, unreadable or overlapping text, text cut off, wrong brand or topic, invented prices, stats, reviews or promises, spelling mistakes, placeholder text left in, missing call to action, generic AI phrases). "medium" is a clear quality gain. Skip nitpicks. At most 6 issues, most important first. verdict is "fix" when any high or medium issue exists. Never ask for gradients, emojis or em dashes.`;
+
+/** Sends one deliverable to the independent reviewer and, when it fails, back to the team that made it. */
+async function crossReview(
+  a: Omit<ApprovalItem, "id" | "createdAt">,
+  ctx: { objective: string; companyContext: string; qaAgent: Agent }
+): Promise<{ score: number | null; check: QaCheckItem; sentBack: Array<{ team: DepartmentId; text: string }> } | null> {
+  const art = a.artifact;
+  const brief = `OWNER REQUEST: ${ctx.objective}\n\nCOMPANY:\n${ctx.companyContext.slice(0, 3000)}`;
+  const parse = (raw: string) =>
+    parseJsonObject<{ score?: number; verdict?: string; issues?: ReviewIssue[] }>(raw) ?? { issues: [] };
+  const serious = (issues: ReviewIssue[] | undefined) =>
+    (issues ?? []).filter((i) => (i.severity === "high" || i.severity === "medium") && i.fix).slice(0, 6);
+  const notes = (issues: ReviewIssue[]) =>
+    issues.map((i, n) => `${n + 1}. [${i.severity}] ${stripDashes(i.problem ?? "")} FIX: ${stripDashes(i.fix ?? "")}`).join("\n");
+  const make = (team: DepartmentId, task: string, maxTokens: number) =>
+    callOpenRouter({
+      primaryModel: DEEP_DEEPSEEK_MODEL,
+      fallbackModels: ctx.qaAgent.fallbackModels,
+      systemPrompt: `You are the ${TEAM_NAME[team]} team. QA has sent your work back with notes. Fix every note precisely and keep everything that already works. Never invent prices, stats, reviews or promises. No em dashes.`,
+      userPrompt: task,
+      temperature: 0.4,
+      maxTokens,
+      deep: true,
+      sandboxGenerator: () => "",
+    });
+
+  if (art?.kind === "website" && art.html) {
+    const site = art as { html: string };
+    const review = parse(
+      (
+        await callOpenAiJson({
+          system: REVIEW_SYSTEM,
+          user: `${brief}\n\nDELIVERABLE: a one page website made by Development (copy by Content).\nVISIBLE TEXT:\n${visibleText(site.html).slice(0, 9000)}\n\nHTML SOURCE (truncated):\n${site.html.slice(0, 45000)}`,
+        })
+      ).content
+    );
+    const issues = serious(review.issues);
+    if (!issues.length) {
+      return { score: review.score ?? null, check: { label: "Independent website review", status: "pass", detail: `Reviewer scored the site ${review.score ?? "-"}/10 with nothing to send back.` }, sentBack: [] };
+    }
+    const revised = await reviseWebsite({
+      html: site.html,
+      call: (prompt, maxTokens) => make("development", `${prompt}\n\nQA NOTES TO FIX (these are the feedback):\n${notes(issues)}`, maxTokens),
+    }).catch(() => null);
+    const ok = Boolean(revised && revised.html !== site.html);
+    if (revised && ok) site.html = stripCssGradients(revised.html).html;
+    const teams = Array.from(new Set(issues.map((i) => (i.team === "content" ? "marketing" : "development")))) as DepartmentId[];
+    return {
+      score: review.score ?? null,
+      check: {
+        label: "Independent website review",
+        status: ok ? "fixed" : "warn",
+        detail: ok
+          ? `Reviewer found ${issues.length} issue(s); sent back to ${teams.map((t) => TEAM_NAME[t]).join(" and ")} and fixed.`
+          : `Reviewer found ${issues.length} issue(s) the team could not fix automatically: ${issues.map((i) => i.problem).join("; ").slice(0, 300)}`,
+      },
+      sentBack: issues.map((i) => ({
+        team: i.team === "content" ? "marketing" : "development",
+        text: `${i.team === "content" ? "Copywriting" : "Web Engineering"}: ${stripDashes(i.problem ?? "")} -> ${stripDashes(i.fix ?? "")}`,
+      })),
+    };
+  }
+
+  if (art?.kind === "design") {
+    const drawn = art.variants.map((v, idx) => ({ v, idx })).filter((x) => x.v.svg);
+    if (!drawn.length) return null;
+    const images = await Promise.all(
+      drawn.map(async ({ v }) => {
+        const png = await renderSvg(v.svg as string);
+        const small = await sharp(png).resize({ width: 640, withoutEnlargement: true }).jpeg({ quality: 78 }).toBuffer();
+        return `data:image/jpeg;base64,${small.toString("base64")}`;
+      })
+    );
+    const review = parse(
+      (
+        await callOpenAiJson({
+          system: REVIEW_SYSTEM,
+          user: `${brief}\n\nDELIVERABLE: ${drawn.length} design options made by Design, shown in order as images. Use "option" = 1 to ${drawn.length} for each issue.\n${drawn.map(({ v }, n) => `Option ${n + 1}: ${v.headline} | ${v.subheadline} | CTA ${v.cta}`).join("\n")}`,
+          images,
+        })
+      ).content
+    );
+    const issues = serious(review.issues).filter((i) => Number(i.option) >= 1 && Number(i.option) <= drawn.length);
+    if (!issues.length) {
+      return { score: review.score ?? null, check: { label: "Independent design review", status: "pass", detail: `Reviewer scored the designs ${review.score ?? "-"}/10 with nothing to send back.` }, sentBack: [] };
+    }
+    const byOption = new Map<number, ReviewIssue[]>();
+    for (const i of issues) byOption.set(Number(i.option), [...(byOption.get(Number(i.option)) ?? []), i]);
+    let fixedCount = 0;
+    await Promise.all(
+      [...byOption.entries()].map(async ([opt, list]) => {
+        const v = drawn[opt - 1].v;
+        const format = v.format as DesignFormat;
+        const r = await make(
+          "design",
+          `${drawingRules(format, false)}\n\n${DESIGN_STYLE}\n\nCURRENT DESIGN SVG:\n${(v.svg as string).slice(0, 30000)}\n\nQA NOTES TO FIX:\n${notes(list)}\n\nReturn ONLY the complete corrected SVG.`,
+          9000
+        ).catch(() => null);
+        const svg = r && !/__PHOTO_DATA_URI__/.test(r.content) ? cleanSvg(r.content, format) : null;
+        if (svg) {
+          try {
+            await renderSvg(svg);
+            v.svg = svg;
+            fixedCount++;
+          } catch {
+            /* keep the original drawing when the fix does not render */
+          }
+        }
+      })
+    );
+    return {
+      score: review.score ?? null,
+      check: {
+        label: "Independent design review",
+        status: fixedCount === byOption.size ? "fixed" : "warn",
+        detail: `Reviewer flagged ${byOption.size} option(s); Design redrew ${fixedCount} of them.`,
+      },
+      sentBack: issues.map((i) => ({ team: "design" as DepartmentId, text: `Design, option ${i.option}: ${stripDashes(i.problem ?? "")} -> ${stripDashes(i.fix ?? "")}` })),
+    };
+  }
+
+  if (art?.kind === "leads" || art?.kind === "hiring" || !a.content?.trim()) return null;
+
+  const team: DepartmentId = SOCIAL.includes(a.platform) ? "social_media" : "marketing";
+  const label = a.platform === "internal" ? "document" : `${a.platform} post`;
+  const review = parse(
+    (await callOpenAiJson({ system: REVIEW_SYSTEM, user: `${brief}\n\nDELIVERABLE: a ${label} made by Content.\n\n${a.content.slice(0, 16000)}` })).content
+  );
+  const issues = serious(review.issues);
+  if (!issues.length) {
+    return { score: review.score ?? null, check: { label: `Independent ${label} review`, status: "pass", detail: `Reviewer scored it ${review.score ?? "-"}/10 with nothing to send back.` }, sentBack: [] };
+  }
+  const r = await make(
+    team,
+    `CURRENT ${label.toUpperCase()}:\n${a.content}\n\nQA NOTES TO FIX:\n${notes(issues)}\n\nReturn ONLY the corrected ${label}, same format, no commentary.`,
+    a.platform === "internal" ? 9000 : 2500
+  ).catch(() => null);
+  const text = r?.content.replace(/^```\w*\s*|```\s*$/g, "").trim();
+  const ok = Boolean(text && text.length > a.content.length * 0.4);
+  if (ok && text) a.content = stripDashes(text);
+  return {
+    score: review.score ?? null,
+    check: {
+      label: `Independent ${label} review`,
+      status: ok ? "fixed" : "warn",
+      detail: ok ? `Reviewer found ${issues.length} issue(s); sent back to ${TEAM_NAME[team]} and fixed.` : `Reviewer found ${issues.length} issue(s) that still need a look.`,
+    },
+    sentBack: issues.map((i) => ({ team, text: `${TEAM_NAME[team]}: ${stripDashes(i.problem ?? "")} -> ${stripDashes(i.fix ?? "")}` })),
+  };
 }
 
 type RunFn = (
@@ -2107,6 +2315,7 @@ export async function reviseApprovalWithAgent(params: {
       docs: "",
       qaAgent: agent,
       forceSandbox,
+      reviewLoop: false,
     }).catch(() => null);
 
   if (art?.kind === "website") {
