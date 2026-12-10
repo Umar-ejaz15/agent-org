@@ -13,7 +13,7 @@ export async function deployToVercel(params: { projectName: string; html: string
   if (!token) throw new Error("Vercel is not connected yet.");
   const team = process.env.VERCEL_TEAM_ID?.trim();
   const qs = team ? `?teamId=${encodeURIComponent(team)}` : "";
-  const name = params.projectName.toLowerCase().replace(/[^a-z0-9-]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 90) || "agentorg-site";
+  const name = params.projectName.toLowerCase().replace(/[^a-z0-9-]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 90) || "nizaam-site";
 
   const res = await fetch(`https://api.vercel.com/v13/deployments${qs}`, {
     method: "POST",

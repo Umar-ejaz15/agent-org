@@ -4,7 +4,7 @@ import sharp from "sharp";
 import { repo } from "@/server/db/repository";
 import type { LeadRecord, SourcedCandidate } from "@/types/domain";
 
-const APP_UA = "AgentOrgApp/2.0 (+https://agentorg.app)";
+const APP_UA = "NizaamApp/2.0 (+https://nizaam.ai)";
 
 export interface CompanyToolKeys {
   serperApiKey: string;

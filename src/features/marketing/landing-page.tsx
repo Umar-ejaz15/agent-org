@@ -69,7 +69,7 @@ export function LandingPage({ signedIn }: { signedIn: boolean }) {
       <div className="relative overflow-hidden border-b border-line bg-[#f4f3ef]">
         <header className="sticky top-3 z-30 px-4 pt-3">
           <div className="mx-auto flex h-14 max-w-[1120px] items-center justify-between rounded-full border border-white/80 bg-white/85 pl-5 pr-2 backdrop-blur-md">
-            <Link href="/" aria-label="AgentOrg home">
+            <Link href="/" aria-label="Nizaam.ai home">
               <Logo size={26} />
             </Link>
             <nav className="hidden items-center gap-7 text-[14px] text-ink-2 md:flex" aria-label="Sections">
@@ -149,7 +149,7 @@ export function LandingPage({ signedIn }: { signedIn: boolean }) {
           <p className="eyebrow">About</p>
           <div>
             <p className="max-w-[34ch] text-[28px] font-medium leading-[1.25] tracking-[-0.03em] sm:text-[32px]">
-              AgentOrg gives every company you run its own staff. You say what you need; a Chief of Staff routes it, the
+              Nizaam.ai gives every company you run its own staff. You say what you need; a Chief of Staff routes it, the
               right teams make it, and you sign off.
             </p>
             <div className="mt-10 grid max-w-[720px] gap-8 text-[15px] leading-relaxed text-ink-2 sm:grid-cols-2">

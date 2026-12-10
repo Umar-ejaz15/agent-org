@@ -78,7 +78,7 @@ async function tokenRequest(body: Record<string, string>) {
 /** Finishes the sign in: swaps the code for tokens and stores the refresh token for this company. */
 export async function completeConnection(companyId: string, code: string, origin: string): Promise<string> {
   const t = await tokenRequest({ code, grant_type: "authorization_code", redirect_uri: redirectUri(origin) });
-  if (!t.refresh_token) throw new Error("Google did not return offline access. Remove AgentOrg from your Google account's third party access and connect again.");
+  if (!t.refresh_token) throw new Error("Google did not return offline access. Remove Nizaam.ai from your Google account's third party access and connect again.");
   const info = (await (await fetch("https://openidconnect.googleapis.com/v1/userinfo", { headers: { Authorization: `Bearer ${t.access_token}` } })).json()) as { email?: string };
   const email = info.email ?? "Google account";
   if (!isNeonConfigured()) throw new Error("A database is needed to keep the Google connection.");

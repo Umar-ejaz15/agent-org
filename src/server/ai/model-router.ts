@@ -246,7 +246,7 @@ async function callOpenRouterFree(models: string[], params: ChatParams): Promise
       Authorization: `Bearer ${process.env.OPENROUTER_API_KEY!.trim()}`,
       "Content-Type": "application/json",
       "HTTP-Referer": process.env.OPENROUTER_SITE_URL || "http://localhost:3001",
-      "X-Title": process.env.OPENROUTER_APP_NAME || "AgentOrg OS",
+      "X-Title": process.env.OPENROUTER_APP_NAME || "Nizaam.ai",
     },
     body: JSON.stringify({
       model: models[0],

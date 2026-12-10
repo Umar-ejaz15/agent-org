@@ -4,7 +4,7 @@ import type { Agent, ApprovalItem, Mission, MissionStep, SystemHealth } from "@/
 
 /**
  * Operator access.
- * The API keys, model routing, costs and balances belong to whoever runs AgentOrg, not to the client.
+ * The API keys, model routing, costs and balances belong to whoever runs Nizaam.ai, not to the client.
  * The operator signs in once at /operator with OPERATOR_KEY from .env.local; the browser then holds an
  * httpOnly cookie. Everyone else is a client and never receives model or billing data from the server.
  */

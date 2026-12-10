@@ -67,7 +67,7 @@ export function GoogleCard({ company }: { company: Company }) {
           <h2 className="text-[15px] font-medium">Google: Gmail and Sheets</h2>
           <p className="mt-1 max-w-[60ch] text-[13px] text-ink-2">
             Save approved emails to Gmail drafts or send them, and export hiring plans, analytics and documents to Google Sheets.
-            AgentOrg can only write drafts and send, and can only open the sheets it creates. It cannot read your mail.
+            Nizaam.ai can only write drafts and send, and can only open the sheets it creates. It cannot read your mail.
           </p>
           {status?.connected && (
             <p className="mt-2 flex items-center gap-2 text-[14px] font-medium">
@@ -102,7 +102,7 @@ export function GoogleCard({ company }: { company: Company }) {
               </ol>
             </>
           ) : (
-            <p>Google is not set up for this workspace yet. Ask whoever runs AgentOrg to turn it on.</p>
+            <p>Google is not set up for this workspace yet. Ask whoever runs Nizaam.ai to turn it on.</p>
           )}
         </div>
       )}

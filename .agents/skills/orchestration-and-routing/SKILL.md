@@ -1,11 +1,11 @@
 ---
 name: orchestration-and-routing
-description: Chief of Staff multi-stage pipeline decomposition, inter-agent handoffs, and QA gating for AgentOrg.
+description: Chief of Staff multi-stage pipeline decomposition, inter-agent handoffs, and QA gating for Nizaam.ai.
 ---
 
 # Structured Multi-Agent Orchestration
 
-Chief of Staff multi-stage pipeline decomposition, inter-agent handoffs, and QA gating for AgentOrg.
+Chief of Staff multi-stage pipeline decomposition, inter-agent handoffs, and QA gating for Nizaam.ai.
 
 ## Structured Workflow Stages
 

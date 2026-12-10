@@ -1,4 +1,4 @@
-# AgentOrg
+# Nizaam.ai
 
 One founder, several companies, a full AI team for each: thirteen people from Product and Engineering to Sales, Support, Finance, Legal and Operations.
 
@@ -107,4 +107,4 @@ Scopes are `gmail.compose` (write drafts and send, cannot read mail) and `drive.
 
 ## Evaluation against a single model baseline
 
-Operator, Evaluation runs 8 realistic owner requests (typos and traps included, such as asking for prices that were never given) twice: through AgentOrg (planner, teams, Quality Check) and as one plain call to the same model with the same company facts. A stronger model (DeepSeek V4 Pro) judges both answers blind and in random order, scoring success, grounding, completeness and professionalism, and counting unsupported claims. A task passes when success and grounding are both 7 or more. The page shows success rate, judge score, made up facts per task, time and cost for each system, lets the operator add a 1 to 5 human rating per answer, and exports CSV. Evaluation requests are deleted from the inbox after they run. Code: `src/server/evaluation/evaluation.ts`.
+Operator, Evaluation runs 8 realistic owner requests (typos and traps included, such as asking for prices that were never given) twice: through Nizaam.ai (planner, teams, Quality Check) and as one plain call to the same model with the same company facts. A stronger model (DeepSeek V4 Pro) judges both answers blind and in random order, scoring success, grounding, completeness and professionalism, and counting unsupported claims. A task passes when success and grounding are both 7 or more. The page shows success rate, judge score, made up facts per task, time and cost for each system, lets the operator add a 1 to 5 human rating per answer, and exports CSV. Evaluation requests are deleted from the inbox after they run. Code: `src/server/evaluation/evaluation.ts`.

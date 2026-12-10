@@ -34,7 +34,7 @@ function styleHeaderRow(row: ExcelJS.Row) {
 /** Builds a polished 3-sheet .xlsx Excel workbook for verified generated leads. */
 export async function buildLeadsWorkbookBuffer(pack: LeadPack, company: Company): Promise<Buffer> {
   const wb = new ExcelJS.Workbook();
-  wb.creator = `${company.name} via AgentOrg`;
+  wb.creator = `${company.name} via Nizaam.ai`;
   wb.created = new Date();
 
   // Sheet 1: Verified Leads (Primary sheet so opening in Excel shows leads right away!)
@@ -208,7 +208,7 @@ export function buildLeadsCsv(pack: LeadPack): string {
 /** Builds an Excel (.xlsx) workbook of all fetched HR candidates + screened CVs. */
 export async function buildCandidatesWorkbookBuffer(plan: HiringPlan, company: Company): Promise<Buffer> {
   const wb = new ExcelJS.Workbook();
-  wb.creator = `${company.name} HR via AgentOrg`;
+  wb.creator = `${company.name} HR via Nizaam.ai`;
   wb.created = new Date();
 
   const sheet = wb.addWorksheet("Fetched Candidates", {

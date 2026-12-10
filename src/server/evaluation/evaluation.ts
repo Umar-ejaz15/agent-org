@@ -8,7 +8,7 @@ import type { ApprovalItem, Company, Mission } from "@/types/domain";
 
 /**
  * Evaluation against a single model baseline, as promised in the proposal.
- * Every task runs twice: through AgentOrg (planner, teams, Quality Check) and as one plain call to the same
+ * Every task runs twice: through Nizaam.ai (planner, teams, Quality Check) and as one plain call to the same
  * model with the same company facts. A different, stronger model judges both answers blind, in random order.
  * Measured: task success, made up facts, completeness, professionalism, time and cost. The owner can add a human rating.
  */
@@ -94,7 +94,7 @@ function missionOutput(mission: Mission, approvals: ApprovalItem[]): string {
 const emptyScores = { success: 0, grounding: 0, completeness: 0, professional: 0 };
 
 async function judge(company: Company, task: EvalTask, a: string, b: string, forceSandbox?: boolean) {
-  // Random order, so the judge cannot favour a position or learn which one is AgentOrg.
+  // Random order, so the judge cannot favour a position or learn which one is Nizaam.ai.
   const flip = crypto.randomInt(2) === 1;
   const [first, second] = flip ? [b, a] : [a, b];
   const r = await callOpenRouter({

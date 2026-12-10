@@ -12,7 +12,7 @@ async function seed() {
   const db = getNeonDb()!;
   const snap = createInitialSeedSnapshot();
 
-  console.log("Seeding Neon Postgres with AgentOrg OS demo companies...");
+  console.log("Seeding Neon Postgres with Nizaam.ai demo companies...");
 
   for (const c of snap.companies) {
     await db

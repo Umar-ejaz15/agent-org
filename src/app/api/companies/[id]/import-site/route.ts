@@ -45,7 +45,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
   let html: string;
   try {
     const res = await fetch(url, {
-      headers: { "User-Agent": "AgentOrg brand import (+https://agentorg.app)", Accept: "text/html" },
+      headers: { "User-Agent": "Nizaam.ai brand import (+https://nizaam.ai)", Accept: "text/html" },
       redirect: "follow",
       signal: AbortSignal.timeout(12000),
     });

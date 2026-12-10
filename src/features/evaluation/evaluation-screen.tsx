@@ -10,7 +10,7 @@ import { cx, money } from "@/lib/utils";
 import type { EvalResult, EvalRun, EvalSide, EvalTask } from "@/server/evaluation/evaluation";
 
 const SIDES = [
-  { key: "agentorg" as const, label: "AgentOrg" },
+  { key: "agentorg" as const, label: "Nizaam.ai" },
   { key: "baseline" as const, label: "One plain model" },
 ];
 
@@ -99,7 +99,7 @@ export function EvaluationScreen() {
     const csv = [head, ...rows].map((r) => r.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(",")).join("\n");
     const a = document.createElement("a");
     a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv" }));
-    a.download = `agentorg-evaluation-${run.createdAt.slice(0, 10)}.csv`;
+    a.download = `nizaam-evaluation-${run.createdAt.slice(0, 10)}.csv`;
     a.click();
   }
 
@@ -107,7 +107,7 @@ export function EvaluationScreen() {
     <div className="space-y-8">
       <PageHeader
         title="Evaluation"
-        sub={`Each task runs through AgentOrg and through one plain call to the same model with the same company facts. A stronger model judges both blind, in random order.`}
+        sub={`Each task runs through Nizaam.ai and through one plain call to the same model with the same company facts. A stronger model judges both blind, in random order.`}
       >
         <div className="flex items-center gap-2">
           {run && (
@@ -131,7 +131,7 @@ export function EvaluationScreen() {
             <div className="h-full bg-orange transition-all" style={{ width: `${(progress.done / Math.max(1, progress.total)) * 100}%` }} />
           </div>
           <p className="t-meta mt-2">
-            {progress.done} of {progress.total} tasks finished. AgentOrg takes longer because it plans, works and checks.
+            {progress.done} of {progress.total} tasks finished. Nizaam.ai takes longer because it plans, works and checks.
           </p>
         </div>
       )}
@@ -170,7 +170,7 @@ export function EvaluationScreen() {
           <ul className="card">
             <li className="hidden grid-cols-[minmax(0,1fr)_150px_150px_20px] gap-3 border-b border-line px-5 py-3 text-[12.5px] font-medium text-ink-3 md:grid">
               <span>Owner request</span>
-              <span>AgentOrg</span>
+              <span>Nizaam.ai</span>
               <span>One plain model</span>
               <span />
             </li>
@@ -184,7 +184,7 @@ export function EvaluationScreen() {
           <div className="card p-6">
             <h2 className="t-section">No evaluation yet</h2>
             <p className="mt-1 max-w-[60ch] text-[14px] text-ink-2">
-              Press Run to compare AgentOrg with a single model on {tasks.length} owner requests, typos and traps included. It takes a few minutes. The test requests are removed from the inbox afterwards.
+              Press Run to compare Nizaam.ai with a single model on {tasks.length} owner requests, typos and traps included. It takes a few minutes. The test requests are removed from the inbox afterwards.
             </p>
           </div>
         )
@@ -216,7 +216,7 @@ function ResultRow({
       <button onClick={onToggle} aria-expanded={open} className="grid w-full items-center gap-3 px-5 py-4 text-left text-[14px] md:grid-cols-[minmax(0,1fr)_150px_150px_20px]">
         <span className="font-medium">{r.request}</span>
         <span className="text-ink-2">
-          <span className="t-meta mr-2 md:hidden">AgentOrg</span>
+          <span className="t-meta mr-2 md:hidden">Nizaam.ai</span>
           {cell(r.agentorg)}
         </span>
         <span className="text-ink-2">

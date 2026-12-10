@@ -21,7 +21,7 @@ const serifAccent = localFont({
 });
 
 export const metadata: Metadata = {
-  title: { template: "%s · AgentOrg", default: "AgentOrg, a full team for every company you run" },
+  title: { template: "%s · Nizaam.ai", default: "Nizaam.ai, a full team for every company you run" },
   description:
     "Ask in plain words. Fourteen teams build the website, design the poster, plan the hire and write the contract. You approve what goes out.",
 };

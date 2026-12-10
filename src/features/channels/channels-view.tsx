@@ -137,7 +137,7 @@ const CONNECTOR_FIELDS: Record<
   pexels: {
     subtitle: "Supplies curated editorial photography for Websites and Designs (falls back to free Openverse automatically)",
     devModeHint:
-      "Both Pexels and Unsplash offer free high-limit API keys. Even without keys, AgentOrg uses zero-key Openverse CC photography automatically.",
+      "Both Pexels and Unsplash offer free high-limit API keys. Even without keys, Nizaam.ai uses zero-key Openverse CC photography automatically.",
     steps: [
       "Get a free Pexels key at pexels.com/api (200 requests/hour free).",
       "Optionally get a free Unsplash Access Key at unsplash.com/developers.",

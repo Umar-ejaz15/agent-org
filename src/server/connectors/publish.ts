@@ -54,7 +54,7 @@ export async function testConnectorConnection(connector: Connector): Promise<Con
       const res = await fetch("https://google.serper.dev/search", {
         method: "POST",
         headers: { "X-API-KEY": key, "Content-Type": "application/json" },
-        body: JSON.stringify({ q: "AgentOrg test", num: 1 }),
+        body: JSON.stringify({ q: "Nizaam.ai test", num: 1 }),
         signal: AbortSignal.timeout(8000),
       });
       if (!res.ok) return { ok: false, mode: "live", message: `Serper API returned HTTP ${res.status}. Verify your X-API-KEY.` };
@@ -112,7 +112,7 @@ export async function testConnectorConnection(connector: Connector): Promise<Con
     }
     try {
       const res = await fetch("https://api.github.com/user", {
-        headers: { Authorization: `Bearer ${token}`, "User-Agent": "AgentOrgApp/2.0" },
+        headers: { Authorization: `Bearer ${token}`, "User-Agent": "NizaamApp/2.0" },
         signal: AbortSignal.timeout(8000),
       });
       if (!res.ok) return { ok: false, mode: "live", message: `GitHub API returned HTTP ${res.status}. Check token permissions.` };
@@ -273,7 +273,7 @@ export async function publishViaConnector(params: {
       facebook: `https://www.facebook.com/permalink.php?story_fbid=${simId}`,
       x: `https://x.com/i/web/status/${simId}`,
       whatsapp: `whatsapp://message/${simId}`,
-      webhook: `https://webhook.agentorg.local/${simId}`,
+      webhook: `https://webhook.nizaam.local/${simId}`,
     };
     return {
       success: true,
@@ -481,7 +481,7 @@ export async function publishViaConnector(params: {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          source: "agentorg-os",
+          source: "nizaam-ai",
           approvalId: approval.id,
           companyId: approval.companyId,
           platform: approval.platform,

@@ -20,10 +20,10 @@ DATABASE_URL=""
 # DeepSeek, paid, used for models named deepseek:...
 DEEPSEEK_API_KEY="sk-..."
 
-# OpenRouter, AgentOrg only ever calls free models with this key
+# OpenRouter, Nizaam.ai only ever calls free models with this key
 OPENROUTER_API_KEY="sk-or-v1-..."
 OPENROUTER_SITE_URL="http://localhost:3001"
-OPENROUTER_APP_NAME="AgentOrg OS"
+OPENROUTER_APP_NAME="Nizaam.ai"
 
 # Optional channel defaults (or set them per company in Channels)
 LINKEDIN_ACCESS_TOKEN=""

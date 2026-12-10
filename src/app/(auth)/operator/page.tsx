@@ -4,7 +4,7 @@ import { useState } from "react";
 import { KeyRound, Loader2 } from "lucide-react";
 import { Logo } from "@/components/brand/logo";
 
-/** Private sign in for whoever runs AgentOrg. Not linked anywhere in the client app. */
+/** Private sign in for whoever runs Nizaam.ai. Not linked anywhere in the client app. */
 export default function OperatorPage() {
   const [key, setKey] = useState("");
   const [busy, setBusy] = useState(false);
