@@ -4,8 +4,13 @@ import "server-only";
  * Publishes a generated website to Vercel with the operator's token (VERCEL_TOKEN in .env).
  * Each company gets its own Vercel project, named from its slug, so every publish updates the same address.
  */
+/** The token without stray quotes or spaces, which are easy to paste into a dashboard by mistake. */
+function vercelToken() {
+  return (process.env.VERCEL_TOKEN ?? "").trim().replace(/^["']+|["']+$/g, "").trim();
+}
+
 export function isVercelConfigured() {
-  return Boolean(process.env.VERCEL_TOKEN?.trim());
+  return Boolean(vercelToken());
 }
 
 type DeployFile = { file: string; data: string };
@@ -20,9 +25,9 @@ export async function deployToVercel(params: {
   files?: DeployFile[];
   framework?: "vite" | null;
 }): Promise<{ url: string; id: string; ready: boolean }> {
-  const token = process.env.VERCEL_TOKEN?.trim();
+  const token = vercelToken();
   if (!token) throw new Error("Vercel is not connected yet. Add VERCEL_TOKEN to the environment.");
-  const team = process.env.VERCEL_TEAM_ID?.trim();
+  const team = process.env.VERCEL_TEAM_ID?.trim().replace(/^["']+|["']+$/g, "");
   const qs = team ? `?teamId=${encodeURIComponent(team)}` : "";
   const name = params.projectName.toLowerCase().replace(/[^a-z0-9-]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 90) || "nizaam-site";
   const isReact = Boolean(params.files?.length) && params.framework === "vite";
@@ -45,8 +50,11 @@ export async function deployToVercel(params: {
     id?: string;
     url?: string;
     alias?: string[];
-    error?: { message?: string };
+    error?: { message?: string; invalidToken?: boolean };
   };
+  if (data.error?.invalidToken) {
+    throw new Error("Vercel rejected VERCEL_TOKEN. Paste the token again in the project's Environment Variables (no quotes, nothing extra), then redeploy.");
+  }
   if (!res.ok || !data.url) throw new Error(data.error?.message || `Vercel returned ${res.status}.`);
   // Wait for the build so the owner gets the public production address, not a protected preview URL.
   // A React build (npm install + vite build) usually takes 20 to 60 seconds.
